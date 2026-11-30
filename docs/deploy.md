@@ -11,7 +11,7 @@ execute on a workstation over SSH. The extension and service must never write th
 | Path or unit | Purpose |
 |---|---|
 | `/opt/orrery` | Root-owned application checkout |
-| `/etc/orrery/config.toml` | Agent and host settings, mode 0640 |
+| `/etc/orrery/config.toml` | Agent and host settings, mode 0640 (an account that can't read it uses its own `~/.orrery/config.toml`) |
 | `/var/lib/orrery` | Memory, durable sessions, credentials, SSH keys and backups |
 | `orrery@<Name>.service` | One agent in a private `tmux -L orrery-<Name>` server |
 | `orrery-backup.timer` | Nightly local snapshots at 01:30 |
