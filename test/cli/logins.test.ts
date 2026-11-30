@@ -10,7 +10,7 @@ import { tempDir } from "../agent/support.ts";
 
 const dirs: string[] = [];
 beforeEach(() => {
-	for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(name, "");
+	for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(name, "");
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -140,10 +140,24 @@ describe("orrery login --key", () => {
 		await expect(loginCommand(config, { key: "anthropic" }, io)).rejects.toThrow("No key entered; nothing saved.");
 	});
 
+	it("saves a Gemini key under google, lists it as gemini, and removes it", async () => {
+		const { dir, config } = setup();
+		const fakeKey = "AIza" + "SyTestKey0123456789abcdef0123456789";
+		const { io } = typed(`${fakeKey}\n`);
+		expect(await loginCommand(config, { key: "gemini" }, io)).toBe("Saved the Gemini key.\n");
+		const file = join(dir, "credentials.json");
+		expect(JSON.parse(readFileSync(file, "utf8")).google).toEqual({ type: "api_key", key: fakeKey });
+		const listed = await loginsCommand(config);
+		expect(listed).toContain("gemini       saved");
+		expect(listed).not.toContain(fakeKey);
+		expect(await logoutCommand(config, { key: "gemini" })).toBe("Removed the Gemini key.\n");
+		expect(Object.keys(JSON.parse(readFileSync(file, "utf8")))).toEqual([]);
+	});
+
 	it("refuses sign-in for unsupported providers, and login for a local server", async () => {
 		const { config } = setup();
 		await expect(loginCommand(config, { signin: "anthropic" })).rejects.toThrow(
-			/^Sign in is for openai \(ChatGPT\) or openrouter; for a key use orrery login --key <openai\|anthropic\|openrouter>\.$/,
+			/^Sign in is for openai \(ChatGPT\) or openrouter; for a key use orrery login --key <openai\|anthropic\|gemini\|openrouter>\.$/,
 		);
 	});
 
@@ -173,12 +187,14 @@ describe("--from-pi", () => {
 
 	it("copies an API key pi saved", () => {
 		expect(readPiKey("openrouter", piDir({ openrouter: { type: "api_key", key: " sk-or-pi " } }))).toBe("sk-or-pi");
+		expect(readPiKey("gemini", piDir({ google: { type: "api_key", key: " " + "AIza" + "SyPiKey123456789012345678901234567 " } }))).toBe("AIza" + "SyPiKey123456789012345678901234567");
 	});
 
 	it("refuses pi's sign-ins, command keys and missing entries", () => {
-		const env = piDir({ openai: { type: "oauth", access: "a" }, anthropic: { type: "api_key", key: "!security find-generic-password -ws anthropic" } });
+		const env = piDir({ openai: { type: "oauth", access: "a" }, anthropic: { type: "api_key", key: "!security find-generic-password -ws anthropic" }, google: { type: "api_key", key: "$GEMINI_API_KEY" } });
 		expect(() => readPiKey("openai", env)).toThrow("pi's openai login is a sign-in, not an API key; only keys are copied.");
 		expect(() => readPiKey("anthropic", env)).toThrow("pi gets its anthropic key from a command; enter the key with orrery login --key anthropic.");
+		expect(() => readPiKey("gemini", env)).toThrow("pi gets its google key from an environment variable; enter the key with orrery login --key gemini.");
 		expect(() => readPiKey("openrouter", env)).toThrow("pi has no openrouter login saved.");
 	});
 

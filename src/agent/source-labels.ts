@@ -2,7 +2,7 @@
 
 import { scrub } from "../import/scrub.ts";
 
-const LABELS: Record<string, string> = { openai: "ChatGPT", "openai-api": "OpenAI", anthropic: "Anthropic", openrouter: "OpenRouter" };
+const LABELS: Record<string, string> = { openai: "ChatGPT", "openai-api": "OpenAI", anthropic: "Anthropic", google: "Gemini", openrouter: "OpenRouter" };
 
 export function providerLabel(provider: string): string {
 	return LABELS[provider] ?? provider;
@@ -13,6 +13,7 @@ const LOGIN_HINTS: Record<string, string> = Object.assign(Object.create(null) as
 	openai: "orrery login openai",
 	"openai-api": "orrery login --key openai",
 	anthropic: "orrery login --key anthropic",
+	google: "orrery login --key gemini",
 	openrouter: "orrery login --key openrouter",
 });
 
@@ -26,7 +27,7 @@ export function explainFailure(provider: string, error: string | undefined): str
 	if (/provider is not configured|no api key for provider/.test(text)) {
 		return `no ${who} login saved (${LOGIN_HINTS[provider] ?? "check the local server's api_key_env"})`;
 	}
-	if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid.{0,20}(api key|key|token)|incorrect api key/.test(text)) {
+	if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid.{0,20}(api key|key|token)|incorrect api key|api[ _]?key.{0,12}(not valid|invalid)/.test(text)) {
 		return signin ? "the ChatGPT sign-in expired or was refused (orrery login openai)" : `${who} refused the key`;
 	}
 	const limit = /\b429\b|rate.?limit|usage limit|quota|too many requests/.test(text);

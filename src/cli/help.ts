@@ -89,9 +89,9 @@ const GROUPS: readonly Group[] = [
 		],
 		detail: [
 			["login openai|openrouter [--manual]", "sign in for summaries; openai is ChatGPT (--manual, or --no-browser: paste the URL or code, no browser)"],
-			["login --key <openai|anthropic|openrouter> [--from-pi]", "save an API key (typed hidden, or copied from pi's /login)"],
+			["login --key <openai|anthropic|gemini|openrouter> [--from-pi]", "save an API key (typed hidden, or copied from pi's /login)"],
 			["logins [--json]", "what is saved (never the keys)"],
-			["logout openai|openrouter | --key <openai|anthropic|openrouter>", "remove one sign-in or key"],
+			["logout openai|openrouter | --key <openai|anthropic|gemini|openrouter>", "remove one sign-in or key"],
 			[
 				"compactor <Name> [signin|key|local [name [words] | name/model [thinking]] | provider/id [thinking] | reset]",
 				"show, list or switch the agent's summary model (shared with pi's /compactor); a switch tests the model first. OpenCode's models (opencode/<provider>/<model>) are chosen inside OpenCode, with its /compactor",

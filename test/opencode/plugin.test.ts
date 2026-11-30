@@ -358,7 +358,7 @@ describe("Orrery's OpenCode plugin: summaries through OpenCode's models", () => 
 			["opencode", [["opencode/big-pickle", FREE_REASON, ["off"]]]],
 		]);
 		// Orrery's own sources need a login saved: they say how.
-		expect(menu.groups.find((group) => group.key === "key")?.providers.map((provider) => provider.unavailable)).toEqual([expect.stringContaining("orrery login --key openai"), expect.stringContaining("orrery login --key anthropic"), expect.stringContaining("orrery login")]);
+		expect(menu.groups.find((group) => group.key === "key")?.providers.map((provider) => provider.unavailable)).toEqual([expect.stringContaining("orrery login --key openai"), expect.stringContaining("orrery login --key anthropic"), expect.stringContaining("orrery login --key gemini"), expect.stringContaining("orrery login")]);
 		// A pick of OpenCode's: one small call through OpenCode (as testChoice makes), then the switch.
 		const before = host.generated.length;
 		expect(await host.callRpc("switch", { provider: "opencode", modelId: "fake/fake-model", thinking: "high" })).toEqual({ ok: true, text: "summaries: opencode/fake/fake-model (high) · set in chat" });

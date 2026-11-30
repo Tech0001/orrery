@@ -30,7 +30,7 @@ from pi to Claude Code, open the agent in another project or carry on from anoth
   become an agent that remembers those conversations. The chats themselves are only read, never changed.
 - **Give each agent its instructions.** Who it is and how it works, sent to the model ahead of its memory.
 - **Choose how summaries are paid for.** Sign in with your ChatGPT account (the one Codex uses) or OpenRouter, use an
-  OpenAI, Anthropic or OpenRouter API key, or run a local model server. In OpenCode, a paid or own-key model of
+  OpenAI, Anthropic, Gemini or OpenRouter API key, or run a local model server. In OpenCode, a paid or own-key model of
   OpenCode's can make them too. See [Summaries](#summaries).
 - **Let agents read each other.** An agent you allow can look up other agents' memory, read-only. New agents read
   nobody until you say so, in the TUI or with `orrery agent set`.
@@ -152,7 +152,7 @@ chosen in Orrery. They are independent: change either one and the memory stays t
 | --- | --- | --- |
 | Your ChatGPT account (the sign-in Codex uses) | `orrery login openai` | Opens your browser; `--manual` to paste the result over SSH |
 | OpenRouter | `orrery login openrouter` | Signs in and saves an OpenRouter key |
-| An API key: OpenAI, Anthropic or OpenRouter | `orrery login --key anthropic` | Typed into a hidden prompt; `--from-pi` copies a key pi already has |
+| An API key: OpenAI, Anthropic, Gemini or OpenRouter | `orrery login --key gemini` | Typed into a hidden prompt; `--from-pi` copies a key pi already has |
 | A local model server | `[[providers]]` in `config.toml` | Any OpenAI-compatible server, such as llama.cpp |
 | A paid or own-key model of OpenCode's | `/compactor` in OpenCode | Only while the agent is open in OpenCode; OpenCode's free models are not offered ([why](docs/opencode.md#summaries-through-opencode)) |
 

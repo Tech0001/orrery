@@ -10,7 +10,7 @@ import { tempDir } from "./support.ts";
 
 const dirs: string[] = [];
 beforeEach(() => {
-	for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(k, "");
+	for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(k, "");
 });
 afterEach(() => {
 	vi.unstubAllEnvs();

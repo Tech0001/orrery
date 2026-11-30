@@ -303,8 +303,8 @@ Open the agent with `orrery agent <Name>`, or start Claude Code at the root of i
 ## Commands
 
 - `/orrery:memory` runs `orrery status .` and `orrery usage .`.
-- `/orrery:compactor` shows the summary model and the sources: Sign in (`openai`), API key (`openai`, `anthropic`,
-  `openrouter`) and Local (only when configured), with what is saved. `/orrery:compactor key openrouter haiku` lists
+- `/orrery:compactor` shows the summary model and the sources: Sign in (`openai`, `openrouter`), API key (`openai`,
+  `anthropic`, `gemini`, `openrouter`) and Local (only when configured), with what is saved. `/orrery:compactor key openrouter haiku` lists
   matching models with prices; `/orrery:compactor key openrouter/<model> [thinking]` switches after one test call (a
   failure keeps the current model and says why); `reset` goes back to the config's model. Keys are saved from your own
   terminal only (`orrery login --key …`), never in chat, and inside the session the command starts no new sign-in.

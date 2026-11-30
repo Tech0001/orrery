@@ -121,9 +121,9 @@ export async function runCompactorText(sources: SummarySources, args: readonly s
 	}
 	const { choice: current, source } = target.current();
 	const how = [
-		`Models:  ${prefix} key openrouter <words>   (or signin openai, signin openrouter, key openai, key anthropic, local <name>)`,
+		`Models:  ${prefix} key openrouter <words>   (or signin openai, signin openrouter, key openai, key anthropic, key gemini, local <name>)`,
 		`Switch:  ${prefix} key openrouter/<model> [thinking] · ${prefix} reset`,
-		"Logins:  orrery login openai|openrouter · orrery login --key <openai|anthropic|openrouter>",
+		"Logins:  orrery login openai|openrouter · orrery login --key <openai|anthropic|gemini|openrouter>",
 	].join("\n");
 	switch (request.kind) {
 		case "show":

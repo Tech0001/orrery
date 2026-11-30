@@ -59,7 +59,7 @@ export async function loginCommand(config: HarnessConfig, request: LoginRequest,
 	const name = request.signin ?? "";
 	if (config.providers.some((p) => p.id === name)) throw new Error(`${name} is a local server: it needs no login (a key, if any, comes from api_key_env in the config).`);
 	// Never the typed name: it may be a key pasted in the wrong place.
-	if (name !== "openai" && name !== "openrouter") throw new Error(looksLikeKey(name) ? KEY_NOT_NAME : "Sign in is for openai (ChatGPT) or openrouter; for a key use orrery login --key <openai|anthropic|openrouter>.");
+	if (name !== "openai" && name !== "openrouter") throw new Error(looksLikeKey(name) ? KEY_NOT_NAME : "Sign in is for openai (ChatGPT) or openrouter; for a key use orrery login --key <openai|anthropic|gemini|openrouter>.");
 	const controller = new AbortController();
 	const timeout = new Error(`${name === "openrouter" ? "OpenRouter" : "ChatGPT"} sign-in timed out.`);
 	const timer = setTimeout(() => controller.abort(timeout), options.timeoutMs ?? 180_000);
@@ -109,7 +109,7 @@ export async function loginsCommand(config: HarnessConfig, options: { json?: boo
 		const { agentOverview } = await import("../agent/overview.ts");
 		return `${JSON.stringify({ logins: await loginRows(sources, agentOverview(config)) }, null, 2)}\n`;
 	}
-	return `${formatSources(await listSources(sources))}\nAdd: orrery login openai|openrouter · orrery login --key <openai|anthropic|openrouter> [--from-pi]\n`;
+	return `${formatSources(await listSources(sources))}\nAdd: orrery login openai|openrouter · orrery login --key <openai|anthropic|gemini|openrouter> [--from-pi]\n`;
 }
 
 export async function logoutCommand(config: HarnessConfig, request: { readonly signin?: string; readonly key?: string }): Promise<string> {

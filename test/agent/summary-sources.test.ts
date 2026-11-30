@@ -19,7 +19,7 @@ import { rmSync } from "node:fs";
 
 const dirs: string[] = [];
 beforeEach(() => {
-	for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ORI_OPENROUTER_SESSION_ID"]) vi.stubEnv(k, "");
+	for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ORI_OPENROUTER_SESSION_ID"]) vi.stubEnv(k, "");
 });
 afterEach(() => {
 	vi.unstubAllEnvs();
@@ -40,14 +40,14 @@ const LOCAL = `[[providers]]\nid = "bonsai"\nbase_url = "http://127.0.0.1:9/v1"\
 describe("providerFor", () => {
 	it("looks names up as own properties only", () => {
 		const { config } = setup();
-		expect(() => providerFor(config, "key", "constructor")).toThrow(/^API key has openai, anthropic, openrouter\.$/);
+		expect(() => providerFor(config, "key", "constructor")).toThrow(/^API key has openai, anthropic, gemini, openrouter\.$/);
 		expect(() => providerFor(config, "signin", "toString")).toThrow(/^Sign in has openai, openrouter\.$/);
 		expect(() => providerFor(config, "local", "constructor")).toThrow("No Local sources are configured.");
 	});
 
 	it("never repeats an unknown name, and says so when a key was typed in its place", () => {
 		const { config } = setup(LOCAL);
-		for (const typed of ["sk-or-v1-0123456789abcdef", "x9".repeat(30)]) {
+		for (const typed of ["sk-or-v1-0123456789abcdef", "AIza" + "Sy0123456789abcdef0123456789abcdef0", "x9".repeat(30)]) {
 			for (const group of ["signin", "key", "local"] as const) {
 				let message = "";
 				try {
@@ -59,7 +59,7 @@ describe("providerFor", () => {
 				expect(message).not.toContain(typed);
 			}
 		}
-		expect(KEY_NOT_NAME).toBe("That looks like a key, not a provider name: run `orrery login --key <openai|anthropic|openrouter>` and paste it at the hidden prompt.");
+		expect(KEY_NOT_NAME).toBe("That looks like a key, not a provider name: run `orrery login --key <openai|anthropic|gemini|openrouter>` and paste it at the hidden prompt.");
 	});
 
 	it("maps the picker's names to registry ids, and refuses others plainly", () => {
@@ -67,6 +67,7 @@ describe("providerFor", () => {
 		expect(providerFor(config, "signin", "openai")).toBe("openai");
 		expect(providerFor(config, "key", "openai")).toBe("openai-api");
 		expect(providerFor(config, "key", "anthropic")).toBe("anthropic");
+		expect(providerFor(config, "key", "gemini")).toBe("google");
 		expect(providerFor(config, "key", "openrouter")).toBe("openrouter");
 		expect(providerFor(config, "local", "bonsai")).toBe("bonsai");
 		expect(() => providerFor(config, "signin", "anthropic")).toThrow(/^Sign in has openai, openrouter\.$/);
@@ -80,12 +81,13 @@ describe("listSources", () => {
 		const { credentials, sources } = setup(LOCAL);
 		await credentials.modify("openai", async () => ({ type: "oauth", access: "a", refresh: "r", expires: 1 }) as never);
 		await credentials.modify("anthropic", async () => ({ type: "oauth", access: "a", refresh: "r", expires: 1 }) as never);
-		const entries = await listSources(sources, { OPENROUTER_API_KEY: "x" });
+		const entries = await listSources(sources, { OPENROUTER_API_KEY: "x", GEMINI_API_KEY: "y" });
 		expect(entries.map((e) => [e.group, e.name, e.state])).toEqual([
 			["signin", "openai", "saved"],
 			["signin", "openrouter", "from env"],
 			["key", "openai", "not saved"],
 			["key", "anthropic", "unusable"],
+			["key", "gemini", "from env"],
 			["key", "openrouter", "from env"],
 			["local", "bonsai", "no login needed"],
 		]);
@@ -112,6 +114,9 @@ describe("listModels", () => {
 		const haiku = listModels(sources, "openrouter", "claude haiku");
 		expect(haiku.map((m) => m.id)).toContain("anthropic/claude-haiku-4.5");
 		expect(haiku.find((m) => m.id === "anthropic/claude-haiku-4.5")?.price).toEqual({ input: 1, output: 5 });
+		const gemini4 = listModels(sources, "google", "gemini-4");
+		expect(gemini4.map((m) => m.id)).toContain("gemini-4-hydrogen");
+		expect(gemini4.every((m) => m.price !== undefined)).toBe(true);
 		const plan = listModels(sources, "openai");
 		expect(plan.length).toBeGreaterThan(0);
 		expect(plan.every((m) => m.price === undefined)).toBe(true);
@@ -133,6 +138,7 @@ describe("explainFailure", () => {
 		expect(explainFailure("openai", "Provider is not configured: openai")).toBe("no ChatGPT login saved (orrery login openai)");
 		expect(explainFailure("openai-api", "No API key for provider: openai-api")).toBe("no OpenAI login saved (orrery login --key openai)");
 		expect(explainFailure("anthropic", "Provider is not configured: anthropic")).toBe("no Anthropic login saved (orrery login --key anthropic)");
+		expect(explainFailure("google", "No API key for provider: google")).toBe("no Gemini login saved (orrery login --key gemini)");
 		expect(explainFailure("openrouter", "No API key for provider: openrouter")).toBe("no OpenRouter login saved (orrery login --key openrouter)");
 		expect(explainFailure("bonsai", "No API key for provider: bonsai")).toBe("no bonsai login saved (check the local server's api_key_env)");
 	});
@@ -146,6 +152,10 @@ describe("explainFailure", () => {
 
 	it("says what went wrong in plain words, and never repeats a key", () => {
 		expect(explainFailure("openrouter", "401 Incorrect API key provided: sk-or-" + "v1-abcdef1234567890abcdef")).toBe("OpenRouter refused the key");
+		expect(explainFailure("google", "400 INVALID_ARGUMENT: API key not valid. Please pass a valid API key.")).toBe("Gemini refused the key");
+		expect(explainFailure("google", "400 API_KEY_INVALID")).toBe("Gemini refused the key");
+		expect(explainFailure("google", "404 model gemini-nope not found")).toBe("this model isn't available on Gemini");
+		expect(explainFailure("google", "weird failure mentioning AIza" + "SyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).not.toContain("AAAAAAAAAAAA");
 		expect(explainFailure("openai", "401 Unauthorized")).toBe("the ChatGPT sign-in expired or was refused (orrery login openai)");
 		expect(explainFailure("openrouter", "402 Insufficient credits")).toBe("the OpenRouter account has no balance");
 		expect(explainFailure("openai", "You've hit your usage limit. 429")).toBe("the ChatGPT plan limit was reached; retrying");
@@ -236,6 +246,10 @@ describe("testChoice", () => {
 				ok: false,
 				reason: "no login saved for Anthropic; orrery login --key anthropic",
 			});
+			expect(await testChoice(sources, { provider: "google", modelId: "gemini-4-hydrogen", thinking: "off" }, 1)).toEqual({
+				ok: false,
+				reason: "no login saved for Gemini; orrery login --key gemini",
+			});
 			await credentials.modify("anthropic", async () => ({ type: "oauth", access: "a", refresh: "r", expires: Date.now() + 3_600_000 }) as never);
 			const refused = await testChoice(sources, { provider: "anthropic", modelId: "claude-haiku-4-5", thinking: "off" });
 			expect(refused).toEqual({ ok: false, reason: "Anthropic is signed in with Claude Pro/Max, which summaries may not use; save a key: orrery login --key anthropic" });
@@ -247,13 +261,13 @@ describe("testChoice", () => {
 
 
 describe("Ori summaries use only Orrery's saved logins", () => {
-	const ambient = { OPENROUTER_API_KEY: "synthetic-router-env", ANTHROPIC_API_KEY: "synthetic-anthropic-env", OPENAI_API_KEY: "synthetic-openai-env" };
+	const ambient = { OPENROUTER_API_KEY: "synthetic-router-env", ANTHROPIC_API_KEY: "synthetic-anthropic-env", GEMINI_API_KEY: "synthetic-gemini-env", OPENAI_API_KEY: "synthetic-openai-env" };
 	it.each(["configured", "manual"])("ignores ambient provider keys in a %s Ori agent and offers sign-in", async (mode) => {
 		for (const [name, value] of Object.entries(ambient)) vi.stubEnv(name, value);
 		if (mode === "manual") vi.stubEnv("ORI_OPENROUTER_SESSION_ID", "synthetic-session");
 		const { config, credentials } = setup();
 		const sources = summarySources(config, credentials, { launcher: mode === "configured" ? "ori" : "direct" });
-		for (const provider of ["openrouter", "anthropic", "openai", "openai-api"]) expect(await sources.models.getAuth(provider)).toBeUndefined();
+		for (const provider of ["openrouter", "anthropic", "google", "openai", "openai-api"]) expect(await sources.models.getAuth(provider)).toBeUndefined();
 		const rows = await listSources(sources);
 		expect(rows.some((row) => row.state === "from env")).toBe(false);
 		expect(rows.find((row) => row.group === "signin" && row.name === "openrouter")?.state).toBe("not signed in");
@@ -261,7 +275,7 @@ describe("Ori summaries use only Orrery's saved logins", () => {
 		const signIn = vi.fn(async () => {});
 		await pickSummaryModel({ select: async (_heading: string, choices: string[]) => choices.includes("Sign in") ? "Sign in" : choices.includes("OpenRouter") ? "OpenRouter" : undefined, input: async () => undefined } as never, sources, { heading: "Summaries", thinking: "off", signIn });
 		expect(signIn).toHaveBeenCalledWith("openrouter");
-		for (const provider of ["openrouter", "anthropic", "openai-api"]) {
+		for (const provider of ["openrouter", "anthropic", "google", "openai-api"]) {
 			await credentials.modify(provider, async () => ({ type: "api_key", key: `synthetic-saved-${provider}` }));
 			expect((await sources.models.getAuth(provider))?.auth.apiKey).toBe(`synthetic-saved-${provider}`);
 		}
@@ -274,8 +288,8 @@ describe("Ori summaries use only Orrery's saved logins", () => {
 		for (const [name, value] of Object.entries(ambient)) vi.stubEnv(name, value);
 		const { config, credentials } = setup('[agents.Ori]\nfolder = "/w/ori"\nlauncher = "ori"\ncompactor_model = "openrouter/openai/gpt-4.1-mini"');
 		const sources = summarySources(config, credentials, { launcher: "direct" });
-		for (const [provider, key] of [["openrouter", ambient.OPENROUTER_API_KEY], ["anthropic", ambient.ANTHROPIC_API_KEY], ["openai", ambient.OPENAI_API_KEY], ["openai-api", ambient.OPENAI_API_KEY]]) expect((await sources.models.getAuth(provider))?.auth.apiKey).toBe(key);
-		expect((await listSources(sources)).filter((row) => row.state === "from env")).toHaveLength(4);
+		for (const [provider, key] of [["openrouter", ambient.OPENROUTER_API_KEY], ["anthropic", ambient.ANTHROPIC_API_KEY], ["google", ambient.GEMINI_API_KEY], ["openai", ambient.OPENAI_API_KEY], ["openai-api", ambient.OPENAI_API_KEY]]) expect((await sources.models.getAuth(provider))?.auth.apiKey).toBe(key);
+		expect((await listSources(sources)).filter((row) => row.state === "from env")).toHaveLength(5);
 	});
 });
 

@@ -62,7 +62,7 @@ grok`) has not been checked.
 ## Sign in for summaries
 
 For agents with `launcher = "ori"`, Orrery's cloud summaries use only its own saved logins. They ignore
-`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` from the environment. The same rule applies when
+`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY` from the environment. The same rule applies when
 Ori's `ORI_OPENROUTER_SESSION_ID` launch marker is present, including a hand-typed `ori pi`. They do not read
 Ori's credentials or call its credential helper. Direct agents without the marker keep their environment fallback.
 Choose **Sign in → OpenRouter** in Logins or `/compactor`, or run:
@@ -95,7 +95,7 @@ has telemetry on by default; `ORI_TELEMETRY=0` disables it. `ori claude` also sy
 `ORI_NO_UPDATE_CHECK=1 ORI_DISABLE_UPDATES=1`. Orrery's own probes use these four privacy flags.
 
 Ori empties non-OpenRouter providers in pi's session registry. Orrery uses a separate summary registry, so its
-Anthropic, OpenAI and OpenRouter summary catalogs remain available. Catalog availability does not supply a
+Anthropic, Gemini, OpenAI and OpenRouter summary catalogs remain available. Catalog availability does not supply a
 login: save one in Orrery. Without a saved OpenRouter key, its Sign in row shows `not signed in` and the picker
 offers Orrery's sign-in even when Ori exported a key for the agent.
 

@@ -49,7 +49,7 @@ export async function pickSummaryModel(
 	const entries = (await listSources(sources)).filter((e) => usable(e) || (e.group === "signin" && e.name === "openrouter"));
 	const groups: SourceGroup[] = (["signin", "key", "local"] as const).filter((g) => entries.some((e) => e.group === g && usable(e)));
 	if (!groups.includes("signin")) groups.push("signin");
-	if (groups.length === 0) return { none: "No summary logins saved. In a shell: orrery login openai, or orrery login --key <openai|anthropic|openrouter>." };
+	if (groups.length === 0) return { none: "No summary logins saved. In a shell: orrery login openai, or orrery login --key <openai|anthropic|gemini|openrouter>." };
 	const extra = options.extra ?? [];
 	const groupTitle = await ui.select(`${options.heading}\nSummaries from:`, [...groups.map((g) => GROUP_TITLES[g]), ...extra]);
 	if (groupTitle !== undefined && extra.includes(groupTitle)) return { extra: groupTitle };

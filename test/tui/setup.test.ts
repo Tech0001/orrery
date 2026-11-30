@@ -17,7 +17,7 @@ import { answer, fakeDeps, makeApp, screen, settle, typed } from "./support.ts";
 const ENTER = "\r";
 const dirs: string[] = [];
 beforeEach(() => {
-	for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(name, "");
+	for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(name, "");
 });
 afterEach(() => {
 	vi.unstubAllEnvs();
@@ -219,5 +219,25 @@ describe("first run", () => {
 		release({ ok: true });
 		await answer(app, "pi extension is not installed", "n");
 		expect(await done).toBe(true);
+	});
+
+	it("lets first run save a Gemini API key and choose a Gemini 4 summary model", async () => {
+		const { configPath, dataDir, app } = world();
+		const fakeKey = "AIza" + "SySetupTest0123456789abcdef01234567";
+		const done = firstRun(app);
+		await answer(app, "Where should memory live", "\x15", ...typed(dataDir), ENTER);
+		await answer(app, "first agent's name", ...typed("Main"), ENTER);
+		await answer(app, "Its folder", ENTER);
+		await answer(app, "Its tool", ENTER);
+		await answer(app, "one way to make summaries", ...typed("gemini"), ENTER);
+		await answer(app, "Gemini API key", `\x1b[200~${fakeKey}\n\x1b[201~`);
+		await answer(app, "Summaries from:", ENTER);
+		await answer(app, "Gemini model:", ...typed("gemini-4-hydrogen"), ENTER);
+		await answer(app, "Thinking", ENTER);
+		await answer(app, "pi extension is not installed", "n");
+		expect(await done).toBe(true);
+		const agent = loadConfig(configPath).agents.get("Main");
+		expect(agent?.compactor.model).toEqual({ provider: "google", modelId: "gemini-4-hydrogen", thinking: "low" });
+		expect(await summarySources(dataOnly(dataDir)).credentials.read("google")).toEqual({ type: "api_key", key: fakeKey });
 	});
 });
