@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -36,14 +40,18 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: npm_config_ignore_scripts=true npm ci
-      - run: npm run check
+      # Node 22 runs typecheck + full Node suite; Node 24 runs the compiled binary tests and full Bun suite.
+      - if: matrix.node == '22.19.0'
+        run: npm run check
       - if: matrix.node == '24'
         run: npm run test:binary
       - if: matrix.node == '24'
         run: npm run test:bun-suite
 
-  # Bun uses the system SQLite on macOS, which differs from the one Node and Linux Bun bundle; this job runs the suite there.
+  # Bun uses the system SQLite on macOS, which differs from the one Node and Linux Bun bundle; this job runs the binary
+  # and Bun suites there on pull requests (main merges have already passed it, and release builds smoke-test both Macs).
   macos:
+    if: github.event_name == 'pull_request'
     runs-on: macos-latest
     env:
       ORRERY_REQUIRE_BUN: "1"
@@ -58,13 +66,13 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: npm_config_ignore_scripts=true npm ci
-      - run: npm run check
       - run: npm run test:binary
       - run: npm run test:bun-suite
 
   # macOS 15 refuses some folder operations macOS 26 allows (a read-only folder cannot be renamed); the installer's
-  # tests run on it too.
+  # tests run on it too, on pull requests.
   macos-15:
+    if: github.event_name == 'pull_request'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
