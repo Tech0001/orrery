@@ -130,7 +130,7 @@ export async function compactCommand(config: HarnessConfig, agentName: string, m
 		};
 		try {
 			agentModels =
-				models ?? createAgentModels({ credentials: new FileCredentialStore(config.credentialsPath), providers: config.providers, savedLoginsOnly: savedSummaryLoginsOnly(agent) });
+				models ?? createAgentModels({ credentials: new FileCredentialStore(config.credentialsPath), providers: config.providers, savedLoginsOnly: savedSummaryLoginsOnly(agent), dataDir: config.dataDir });
 			const view = new MemoryView(store, agent.memory.viewBytes);
 			compactor = createAgentCompactor(agent, agentModels, store, view, (message) => process.stderr.write(`${message}\n`));
 			const timer = setInterval(() => {

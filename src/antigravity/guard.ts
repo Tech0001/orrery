@@ -25,11 +25,12 @@
 
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
-import type { AgentConfig, HarnessConfig } from "../agent/config.ts";
+import { type AgentConfig, agentForCwd, type HarnessConfig } from "../agent/config.ts";
 import { GuardCall } from "../agent/guard-paths.ts";
 import { nestedRules, type WriteRules } from "../agent/nested-rules.ts";
 import { AGENT_ENV, allowedRootsFor, workArea } from "../agent/pick.ts";
 import { opensHere, type PlainDeps } from "../agent/plain-nested.ts";
+import { processCwd } from "../agent/process.ts";
 import { agentGuardOptions, type ClaudeGuardOptions, claudeGuard, plainGuardOptions } from "../claude/guard.ts";
 import { codexRefusal, contentGuard } from "../codex/guard.ts";
 import { antigravityAgent, antigravityNested, LAUNCH_VARIABLES, launchedEnv, startEnvOf } from "../codex/pick.ts";
@@ -120,6 +121,8 @@ export interface AgyGuardContext {
 	readonly plain?: PlainDeps;
 	/** Named variables of the environment a process was started with (default startEnvOf). */
 	readonly envOf?: (pid: number, names: readonly string[]) => Readonly<Record<string, string>> | undefined;
+	/** A process's working folder (default processCwd): used to pick an agent by folder when ORRERY_AGENT is unset. */
+	readonly cwdOf?: (pid: number) => string | undefined;
 	/** The Orrery whose MCP server counts as Orrery's own (default: the installed one, wiringRoot); tests set it. */
 	readonly root?: string;
 }
@@ -135,7 +138,30 @@ function sessionRules(ctx: AgyGuardContext, cwd: string, session: string | undef
 	if ("refused" in launched) return noAgent();
 	const own = launched.env;
 	if ((own[AGENT_ENV]?.trim() ?? "") === "") {
-		// A plain agy: started inside a session, it gets that session's rules; else Orrery's own.
+		// No ORRERY_AGENT: inside an agent's configured folder (both agy's own cwd and the call's cwd matching that agent),
+		// pick that agent (unless nested); elsewhere, a plain agy gets Orrery's own rules (or outer session's if nested).
+		const hostCwd = (ctx.cwdOf ?? processCwd)(ctx.agyPid);
+		const folderAgent = hostCwd === undefined ? undefined : agentForCwd(config, hostCwd);
+		if (folderAgent !== undefined && agentForCwd(config, cwd)?.name === folderAgent.name) {
+			const pick = antigravityAgent(config, {
+				env: own,
+				pid: ctx.agyPid,
+				takeover: false,
+				cwd: hostCwd,
+				...(ctx.agyParent === undefined ? {} : { parent: ctx.agyParent }),
+				...(session === undefined ? {} : { session }),
+				...(ctx.alive === undefined ? {} : { alive: ctx.alive }),
+				...(ctx.plain === undefined ? {} : { plain: ctx.plain }),
+			});
+			if (pick.kind === "agent") return { plain: false, rules: { workArea: workArea(pick.agent, cwd), allowedRoots: allowedRootsFor(pick.agent, cwd), notes: pick.agent.dir }, agent: pick.agent };
+			if (pick.kind === "nested") {
+				const outer = nestedRules(config, pick.outer, cwd);
+				if (outer !== undefined) return { plain: false, rules: outer };
+				if (pick.plain !== undefined && !opensHere(config, own, cwd)) return { plain: true };
+				return { plain: false, rules: { workArea: workArea({}, cwd), allowedRoots: [] } };
+			}
+			return { plain: false, rules: { workArea: workArea({}, cwd), allowedRoots: [] } };
+		}
 		const nested = antigravityNested(config, own, ctx.agyPid, ctx.plain);
 		if (nested?.kind === "nested") {
 			const outer = nestedRules(config, nested.outer, cwd);

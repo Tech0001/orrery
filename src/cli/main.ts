@@ -434,6 +434,7 @@ const OPTIONS = {
 	list: { type: "boolean" },
 	purge: { type: "boolean" },
 	check: { type: "boolean" },
+	continue: { type: "boolean", short: "c" },
 	help: { type: "boolean", short: "h" },
 	version: { type: "boolean", short: "v" },
 } as const;
@@ -647,7 +648,7 @@ async function dispatch(positionals: string[], values: ReturnType<typeof parseCo
 			throw new Error(`orrery agent takes one agent name; ${positionals.slice(2).join(" ")} would be dropped. The tool's arguments go after --: orrery agent ${name} -- ${positionals.slice(2).join(" ")}`);
 		}
 		const file = judged();
-		return openAgentCommand(values.config, required(positionals[1], "agent name"), { tool: values.tool, args: toolArgs, cwd: process.cwd() }, io, {
+		return openAgentCommand(values.config, required(positionals[1], "agent name"), { tool: values.tool, args: toolArgs, cwd: process.cwd(), ...(values.continue === true ? { continue: true } : {}) }, io, {
 			takeover: (name) => agentRemoteCommand(file, ["takeover", name], { yes: true }),
 			config: file,
 		});
@@ -924,15 +925,27 @@ async function mcpServer(configPath: string | undefined, tool: string | undefine
 	const ours = (agent: AgentConfig) => (inside === undefined || agent.name === inside.agent) && (hostAgent === undefined || agent.name === hostAgent);
 	if (config !== undefined && tool === "antigravity") {
 		// Antigravity's (src/antigravity/install.ts names it in its global mcp_config.json, for every session): whose it is
-		// comes from the agy process's own start environment, as its hooks take it (src/antigravity/hooks.ts). A plain agy
-		// (no ORRERY_AGENT there), or one whose start environment can't be read, gets no tools and decides nothing.
-		const [{ antigravityAgent, LAUNCH_VARIABLES, launchedEnv, startEnvOf }, { agyPid }, { AGENT_ENV }] = await Promise.all([import("../codex/pick.ts"), import("../antigravity/host.ts"), import("../agent/pick.ts")]);
+		// comes from the agy process's own start environment, or its working folder when ORRERY_AGENT is not set, as its
+		// hooks take it (src/antigravity/hooks.ts). A plain agy outside any agent's folder, or one whose start environment
+		// can't be read, gets no tools and decides nothing.
+		const [{ antigravityAgent, LAUNCH_VARIABLES, launchedEnv, startEnvOf }, { agyPid }, { AGENT_ENV }, { agentForCwd }, { processCwd }] = await Promise.all([
+			import("../codex/pick.ts"),
+			import("../antigravity/host.ts"),
+			import("../agent/pick.ts"),
+			import("../agent/config.ts"),
+			import("../agent/process.ts"),
+		]);
 		const pid = agyPid();
 		const launched = pid === undefined ? undefined : launchedEnv("antigravity", process.env, startEnvOf(pid, LAUNCH_VARIABLES));
 		if (launched !== undefined && "refused" in launched) process.stderr.write(`orrery: mcp serves no agent here: ${launched.refused}.\n`);
-		else if (pid !== undefined && launched !== undefined && (launched.env[AGENT_ENV]?.trim() ?? "") !== "") {
-			const pick = antigravityAgent(config, { parent: process.ppid, takeover: true, env: launched.env, pid });
-			if (pick.kind === "agent" && ours(pick.agent)) tools = agentTools(config, pick.agent);
+		else if (pid !== undefined && launched !== undefined) {
+			const byEnv = (launched.env[AGENT_ENV]?.trim() ?? "") !== "";
+			const hostCwd = byEnv ? undefined : processCwd(pid);
+			const folder = hostCwd === undefined ? undefined : agentForCwd(config, hostCwd);
+			if (byEnv || folder !== undefined) {
+				const pick = antigravityAgent(config, { parent: process.ppid, takeover: true, env: launched.env, pid, ...(hostCwd === undefined ? {} : { cwd: hostCwd }) });
+				if (pick.kind === "agent" && ours(pick.agent)) tools = agentTools(config, pick.agent);
+			}
 		}
 	} else if (config !== undefined && (tool === "codex" || tool === "grok")) {
 		const [{ codexAgent, grokAgent, LAUNCH_VARIABLES, launchedEnv, startEnvOf }, { codexPid }, { grokPid }, { AGENT_ENV }] = await Promise.all([
@@ -1316,8 +1329,6 @@ async function agyHook(event: string | undefined, configPath: string | undefined
 	};
 	try {
 		const stdin = (await readStdin(Number.POSITIVE_INFINITY)) ?? "";
-		const { AGENT_ENV } = await import("../agent/pick.ts");
-		if ((process.env[AGENT_ENV]?.trim() ?? "") === "") return idle();
 		const [hooks, { agyPid }, { spawnHolder }, { startEnvRead, launchedEnv }, { processCwd }, { grokOwnConfig }] = await Promise.all([
 			import("../antigravity/hooks.ts"),
 			import("../antigravity/host.ts"),
@@ -1335,14 +1346,21 @@ async function agyHook(event: string | undefined, configPath: string | undefined
 			process.stderr.write(`Orrery: ${event ?? "agy-hook"}: ${launched.refused}\n`);
 			return idle();
 		}
-		const own = grokOwnConfig(configPath, process.env, started, () => processCwd(pid), read !== undefined && "cut" in read ? read.cut : undefined, "Antigravity");
+		const agyCwd = processCwd(pid);
+		const own = grokOwnConfig(configPath, process.env, started, () => agyCwd, read !== undefined && "cut" in read ? read.cut : undefined, "Antigravity");
 		if ("refused" in own) {
 			process.stderr.write(`Orrery: ${event ?? "agy-hook"}: ${own.refused}\n`);
 			return idle();
 		}
-		const config = loadConfig(own.path);
+		let config: HarnessConfig;
+		try {
+			config = loadConfig(own.path);
+		} catch (error) {
+			if (!absentConfig(error, own.path)) process.stderr.write(`Orrery: ${event ?? "agy-hook"}: ${errorText(error)}\n`);
+			return idle();
+		}
 		const startHolder = (agent: AgentConfig, session: string, nonce: string, since: number) => spawnHolder(agent, session, nonce, pid, since, own.path, "antigravity");
-		process.stdout.write(await hooks.runAgyHook(event ?? "", stdin, { config, env: launched.env, home: started?.HOME, agyPid: pid, agyParent: process.ppid, startHolder, updateNotices: true }));
+		process.stdout.write(await hooks.runAgyHook(event ?? "", stdin, { config, env: launched.env, home: started?.HOME, ...(agyCwd === undefined ? {} : { agyCwd }), agyPid: pid, agyParent: process.ppid, startHolder, updateNotices: true }));
 		return 0;
 	} catch (error) {
 		process.stderr.write(`Orrery: ${event ?? "agy-hook"}: ${errorText(error)}\n`);
@@ -1356,13 +1374,11 @@ const AGY_STATUS_INPUT_MAX = 1024 * 1024;
 /**
  * `orrery agy-status`: the Antigravity CLI's status row (src/antigravity/status.ts), which Orrery's install names in
  * agy's settings. agy runs it with its status JSON on stdin; it prints one line, or nothing. Exit 0 and nothing on stderr,
- * whatever happens. A plain agy's (no ORRERY_AGENT) reads no config at all.
+ * whatever happens.
  */
 async function agyStatusCommand(configPath: string | undefined): Promise<number> {
 	try {
 		const stdin = (await readStdin(AGY_STATUS_INPUT_MAX)) ?? "";
-		const { AGENT_ENV } = await import("../agent/pick.ts");
-		if ((process.env[AGENT_ENV]?.trim() ?? "") === "") return 0;
 		const config = loadConfig(configPath);
 		const [{ agyStatus }, { agyPid }] = await Promise.all([import("../antigravity/status.ts"), import("../antigravity/host.ts")]);
 		const pid = agyPid();

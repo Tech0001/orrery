@@ -1098,3 +1098,19 @@ describe("OpenCode launch plans", () => {
 		expect(withoutOrrery(launchPlan(config, row, tools, { env: own, root: orreryRoot() })).unsetEnv).toEqual(["ORRERY_AGENT", "ORRERY_AGENT_TOKEN"]);
 	});
 });
+
+describe("continue option (-c / --continue and TUI U)", () => {
+	it("prepends --continue (or resume --last for Codex) unless already resuming", () => {
+		const agy = setup("antigravity");
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, continue: true }).args).toEqual(["--continue"]);
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, continue: true, args: ["--model", "m"] }).args).toEqual(["--continue", "--model", "m"]);
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, continue: true, args: ["--conversation", "id"] }).args).toEqual(["--conversation", "id"]);
+		const cc = setup("claude-code");
+		expect(launchPlan(cc.config, cc.row, cc.tools, { env: cc.env, continue: true }).args).toEqual(["--continue"]);
+		const codex = setup("codex");
+		const codexPlan = launchPlan(codex.config, codex.row, codex.tools, { env: codex.env, continue: true, orrery: ["/opt/orrery/bin/orrery"] });
+		expect(codexPlan.blocked).toBeUndefined();
+		expect(codexPlan.args.slice(0, 2)).toEqual(["--no-daemon", "resume"]);
+		expect(codexPlan.args.at(-1)).toBe("--last");
+	});
+});

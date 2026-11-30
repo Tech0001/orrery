@@ -26,8 +26,8 @@ export function summarySourcesFor(config: HarnessConfig): WorldSources {
 	if (sources === undefined) {
 		const credentials = new FileCredentialStore(join(config.dataDir, "orrery-logins.json"));
 		const models = createAgentModels({ credentials, providers: config.providers });
-		// faux-2 gives /compactor's menu a second summary model to switch to.
-		const summary = fauxProvider({ provider: FAUX_SUMMARY.provider, models: [{ id: FAUX_SUMMARY.model }, { id: "faux-2" }] });
+		// faux-2 gives /compactor's menu a second summary model (with reasoning) to switch to.
+		const summary = fauxProvider({ provider: FAUX_SUMMARY.provider, models: [{ id: FAUX_SUMMARY.model }, { id: "faux-2", reasoning: true }] });
 		const agent = fauxProvider({ provider: FAUX.provider, models: [{ id: FAUX.model }] });
 		models.setProvider(summary.provider);
 		models.setProvider(agent.provider);

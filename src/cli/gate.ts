@@ -92,6 +92,7 @@ import {
 	toolSessionName,
 } from "../agent/sessions.ts";
 import { safeText } from "../agent/source-labels.ts";
+import { agyPid } from "../antigravity/host.ts";
 import { codexPid } from "../codex/host.ts";
 import { grokPid } from "../grok/host.ts";
 
@@ -119,6 +120,8 @@ export interface GateDeps {
 	readonly codexPid?: () => number | undefined;
 	/** Grok's process, for its MCP server (`mcp --tool grok`; default grokPid from the parent); undefined: none. */
 	readonly grokPid?: () => number | undefined;
+	/** Antigravity's process, for its MCP server (`mcp --tool antigravity`; default agyPid from the parent); undefined: none. */
+	readonly agyPid?: () => number | undefined;
 	/** How processes are read (src/agent/sessions.ts). */
 	readonly sessions?: SessionDeps;
 	/** The folder the command runs in (default process.cwd()): browse without --out and import --dry-run write there. */
@@ -553,6 +556,7 @@ function hostOf(command: string | undefined, values: GateValues, deps: GateDeps)
 	if (command === "mcp") {
 		if (values.tool === "codex") return (deps.codexPid ?? (() => codexPid(parent)))();
 		if (values.tool === "grok") return (deps.grokPid ?? (() => grokPid(parent)))();
+		if (values.tool === "antigravity") return (deps.agyPid ?? (() => agyPid(parent)))();
 		return parent;
 	}
 	if (command === "claude-mod") return parent;

@@ -205,9 +205,12 @@ describe("the guard on Antigravity's tool calls", () => {
 		expect(decision("not json")).toMatchObject({ decision: "deny", reason: expect.stringMatching(/^Orrery guard: Orrery could not read this call/) });
 		expect(decision(JSON.stringify({ toolCall: "x", cwd: "/" }))).toMatchObject({ decision: "deny" });
 		expect(decision(undefined)).toMatchObject({ decision: "deny", reason: expect.stringMatching(/too large/) });
-		// A plain agy (no ORRERY_AGENT): Orrery's own rules, a read in its folder allowed.
+		// A plain agy (no ORRERY_AGENT, outside agent folder): Orrery's own rules, a read in its folder allowed.
 		expect(decision(JSON.stringify({ toolCall: { name: "read_file", args: { Path: join(t.folder, "x.md") } }, cwd: t.folder }))).toEqual({ decision: "allow" });
 		expect(decision(JSON.stringify({ toolCall: { name: "read_file", args: { Path: join(t.agent.dir, "memory.sqlite") } }, cwd: t.folder }))).toMatchObject({ decision: "deny" });
+		// A bare agy inside the agent's folder gets the agent's write rules (outside folder refused).
+		const folderCtx = { config: t.config, env: {}, agyPid: process.pid, envOf: () => ({}), cwdOf: () => t.folder };
+		expect(JSON.parse(runAgyGuard(JSON.stringify({ toolCall: { name: "write_file", args: { Path: "/etc/hosts", Content: "x" } }, cwd: t.folder }), folderCtx))).toMatchObject({ decision: "deny" });
 	});
 });
 

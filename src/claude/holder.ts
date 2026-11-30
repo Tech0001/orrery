@@ -863,7 +863,7 @@ export async function runHolder(
 			import("../agent/http.ts"),
 		]);
 		configureHttp();
-		const models = agentModelSource(createAgentModels({ credentials: new FileCredentialStore(config.credentialsPath), providers: config.providers, savedLoginsOnly: savedSummaryLoginsOnly(agent) }));
+		const models = agentModelSource(createAgentModels({ credentials: new FileCredentialStore(config.credentialsPath), providers: config.providers, savedLoginsOnly: savedSummaryLoginsOnly(agent), dataDir: config.dataDir }));
 		const holder = await Holder.start({ config, agent, ...options, models, log });
 		if (holder === undefined) return 0;
 		// The daily update check for this session's hooks (src/claude/notices.ts): here, in the session's long-lived

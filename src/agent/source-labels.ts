@@ -36,6 +36,13 @@ export function explainFailure(provider: string, error: string | undefined): str
 	if (signin && (limit || balance)) return "the ChatGPT plan limit was reached; retrying";
 	if (balance) return `the ${who} account has no balance`;
 	if (limit) return `${who} rate or usage limit reached; retrying`;
+	if (provider === "openrouter" && /data policy|zero data retention|\bzdr\b|privacy/.test(text)) {
+		return "no OpenRouter endpoint matches your privacy/data policy (e.g. ZDR)";
+	}
+	if (provider === "openrouter" && /no endpoints found/.test(text)) {
+		const line = safeText((error ?? "no OpenRouter endpoints found").split("\n")[0]);
+		return line.length > 160 ? `${line.slice(0, 157)}...` : line;
+	}
 	if (/\b404\b|not found|does not exist|no such model|unknown model/.test(text)) return `this model isn't available on ${who}`;
 	if (/econnrefused|enotfound|etimedout|eai_again|fetch failed|network|socket hang up/.test(text)) return `can't reach ${who}`;
 	const line = safeText((error ?? "unknown error").split("\n")[0]);

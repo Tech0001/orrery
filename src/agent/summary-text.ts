@@ -12,6 +12,7 @@ import {
 	type ModelEntry,
 	providerFor,
 	providerLabel,
+	refreshProviderModels,
 	type SourceEntry,
 	type SourceGroup,
 	type SummarySources,
@@ -132,15 +133,20 @@ export async function runCompactorText(sources: SummarySources, args: readonly s
 			return `${formatSources((await listSources(sources)).filter((e) => e.group === request.group))}\n${how}`;
 		case "models": {
 			const provider = providerFor(sources.config, request.group, request.name);
+			const refreshed = await refreshProviderModels(sources, provider);
 			const models = listModels(sources, provider, request.filter);
 			const label = `${GROUP_TITLES[request.group]} · ${providerLabel(provider)}`;
-			const heading = request.filter ? `${label} models matching "${request.filter}" (${models.length}):` : `${label} models (${models.length}):`;
+			const baseHeading = request.filter ? `${label} models matching "${request.filter}" (${models.length}):` : `${label} models (${models.length}):`;
+			const heading = refreshed.note === undefined ? baseHeading : `${baseHeading}\n(${refreshed.note})`;
 			return formatModels(models, heading, `Switch:  ${prefix} ${request.group} ${request.name}/<model> [thinking]`);
 		}
 		case "reset":
 		case "switch": {
 			// A switch tests the new model; a reset tests the agent's config model it goes back to.
 			const choice = request.kind === "switch" ? parseModelChoice(request.ref, request.thinking ?? current.thinking) : undefined;
+			if (choice?.provider === "openrouter" && sources.models.getModel(choice.provider, choice.modelId) === undefined) {
+				await refreshProviderModels(sources, "openrouter");
+			}
 			return switchSummaryModel(sources, target, choice);
 		}
 	}

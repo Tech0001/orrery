@@ -4,7 +4,7 @@ import { type ModelChoice, THINKING_LEVELS, type ThinkingLevel } from "./config.
 import { signIn } from "./summary-signin.ts";
 import { pageOpener, summaryLine } from "./agent-commands.ts";
 import type { MemoryAgent } from "./memory-agent.ts";
-import { GROUP_TITLES, listModels, listSources, type ModelEntry, providerLabel, type SourceGroup, type SummarySources, usable } from "./summary-sources.ts";
+import { GROUP_TITLES, listModels, listSources, type ModelEntry, providerLabel, refreshProviderModels, type SourceGroup, type SummarySources, usable } from "./summary-sources.ts";
 import { type CompactorTarget, contextText, NotSwitched, priceText, switchSummaryModel } from "./summary-text.ts";
 
 /** The part of pi's ctx.ui the menu uses. */
@@ -67,6 +67,8 @@ export async function pickSummaryModel(
 		await (options.signIn ?? ((name) => signInFromMenu(ui, sources, name)))(entry.name);
 	}
 	const label = providerLabel(entry.provider);
+	const refreshed = await refreshProviderModels(sources, entry.provider);
+	if (refreshed.note !== undefined) ui.notify?.(refreshed.note, "warning");
 	let models = listModels(sources, entry.provider);
 	if (models.length > LONG_LIST) {
 		const words = await ui.input(`${label}: ${models.length} models. Words to narrow (e.g. haiku):`);
@@ -80,11 +82,17 @@ export async function pickSummaryModel(
 	if (model === undefined) return undefined;
 	let thinking = options.thinking;
 	if (options.askThinking === true) {
-		// The current level comes first, so Enter keeps it.
-		const levels = [options.thinking, ...THINKING_LEVELS.filter((l) => l !== options.thinking)];
-		const level = await ui.select(`Thinking (now ${options.thinking}):`, levels);
-		if (level === undefined) return undefined;
-		thinking = level as ThinkingLevel;
+		const supported = model.thinkingLevels.length > 0 ? model.thinkingLevels : THINKING_LEVELS;
+		if (supported.length === 1) {
+			thinking = supported[0] as ThinkingLevel;
+		} else {
+			// The current level comes first when this model supports it, so Enter keeps it.
+			const preferred = supported.includes(options.thinking) ? options.thinking : (supported.includes("low") ? "low" : supported[0]) as ThinkingLevel;
+			const levels = [preferred, ...supported.filter((l) => l !== preferred)];
+			const level = await ui.select(`Thinking (now ${options.thinking}):`, levels);
+			if (level === undefined) return undefined;
+			thinking = level as ThinkingLevel;
+		}
 	}
 	return { choice: { provider: entry.provider, modelId: model.id, thinking } };
 }

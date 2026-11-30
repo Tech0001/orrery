@@ -27,7 +27,7 @@
 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import type { AgentConfig, HarnessConfig } from "../agent/config.ts";
+import { type AgentConfig, agentForCwd, type HarnessConfig } from "../agent/config.ts";
 import { holderFresh, openElsewhere, readHolder } from "../agent/handover.ts";
 import { cutNotice, instructionsSection, readInstructions } from "../agent/instructions.ts";
 import { readMemory } from "../agent/memory-read.ts";
@@ -61,6 +61,8 @@ export interface AgyHookContext {
 	readonly env: NodeJS.ProcessEnv;
 	/** agy's start HOME: its folder is under it. */
 	readonly home: string | undefined;
+	/** agy's working folder (processCwd), used to pick an agent by folder when ORRERY_AGENT is not set. */
+	readonly agyCwd?: string;
 	readonly agyPid: number;
 	/** The hook's parent, when agyPid was reached past shells (src/codex/pick.ts); undefined: no check. */
 	readonly agyParent?: number;
@@ -112,8 +114,18 @@ function writeState(dataDir: string, conversation: string, state: ConversationSt
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Whether this agy was opened as an agent: ORRERY_AGENT set, as it was started. */
-const opened = (ctx: AgyHookContext) => (ctx.env[AGENT_ENV]?.trim() ?? "") !== "";
+/** Whether this agy was opened as an agent: ORRERY_AGENT set, or running inside an agent's configured folder. */
+function opened(ctx: AgyHookContext): boolean {
+	if ((ctx.env[AGENT_ENV]?.trim() ?? "") !== "") return true;
+	return ctx.agyCwd !== undefined && agentForCwd(ctx.config, ctx.agyCwd) !== undefined;
+}
+
+/** The agent this agy is asking for (by ORRERY_AGENT, else by its working folder). */
+function askedAgent(ctx: AgyHookContext): AgentConfig | undefined {
+	const name = ctx.env[AGENT_ENV]?.trim() ?? "";
+	if (name !== "") return agentNamed(ctx.config, name);
+	return ctx.agyCwd === undefined ? undefined : agentForCwd(ctx.config, ctx.agyCwd);
+}
 
 /** agy's answer that gives the model `texts` as system messages. */
 const inject = (texts: readonly string[]) => ({ injectSteps: texts.map((text) => ({ systemMessage: { systemMessage: text } })) });
@@ -190,7 +202,7 @@ export async function preInvocation(input: AgyHookInput, ctx: AgyHookContext): P
 		writeState(dataDir, conversation, { ...state, scan });
 		return undefined;
 	}
-	const asked = agentNamed(ctx.config, ctx.env[AGENT_ENV]?.trim() ?? "");
+	const asked = askedAgent(ctx);
 	const elsewhere = hostsElsewhere(ctx, conversation, asked)[0];
 	if (elsewhere !== undefined) return refuse(hostReason(elsewhere, "Antigravity"));
 	const live = liveSession(dataDir, ctx.agyPid);
@@ -202,6 +214,7 @@ export async function preInvocation(input: AgyHookInput, ctx: AgyHookContext): P
 		pid: ctx.agyPid,
 		takeover: true,
 		session: conversation,
+		...(ctx.agyCwd === undefined ? {} : { cwd: ctx.agyCwd }),
 		...(ctx.agyParent === undefined ? {} : { parent: ctx.agyParent }),
 		...(ctx.alive === undefined ? {} : { alive: ctx.alive }),
 		...(ctx.plain === undefined ? {} : { plain: ctx.plain }),
@@ -272,7 +285,7 @@ export function stop(input: AgyHookInput, ctx: AgyHookContext): void {
 	if (!validConversation(conversation) || !opened(ctx)) return;
 	const host = hostRecord(ctx);
 	if (host === undefined || host.antigravitySession !== conversation) return;
-	const pick = antigravityAgent(ctx.config, { env: ctx.env, pid: ctx.agyPid, takeover: false, session: conversation, ...(ctx.agyParent === undefined ? {} : { parent: ctx.agyParent }), ...(ctx.alive === undefined ? {} : { alive: ctx.alive }) });
+	const pick = antigravityAgent(ctx.config, { env: ctx.env, pid: ctx.agyPid, takeover: false, session: conversation, ...(ctx.agyCwd === undefined ? {} : { cwd: ctx.agyCwd }), ...(ctx.agyParent === undefined ? {} : { parent: ctx.agyParent }), ...(ctx.alive === undefined ? {} : { alive: ctx.alive }) });
 	if (pick.kind !== "agent" || pick.agent.name !== host.agent) return;
 	if (readMode(pick.agent.dir, conversation)?.mode === "read-only") return;
 	if (hostsElsewhere(ctx, conversation, pick.agent).length > 0) return;

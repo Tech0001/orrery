@@ -43,7 +43,7 @@ const OPENED_IN: readonly AgentTool[] = ["pi", "omp", "claude-code", "codex", "o
 export async function openAgentCommand(
 	configPath: string | undefined,
 	name: string,
-	options: { readonly tool?: string; readonly args: readonly string[]; readonly cwd: string },
+	options: { readonly tool?: string; readonly args: readonly string[]; readonly cwd: string; readonly continue?: boolean },
 	io: AgentIo,
 	deps: {
 		readonly takeover: (name: string) => Promise<string>;
@@ -72,7 +72,7 @@ export async function openAgentCommand(
 	// Grok's row says whether Grok's settings are as approved only for a Grok launch, by this config's record.
 	const tools = checkTools(tool === "grok" ? { grokSettings: config.dataDir } : {});
 	const changeTool = `open ${agent.name} in another tool: --tool for this session, orrery agent set ${agent.name} --tool T for good`;
-	const plan = launchPlan(config, remote.row, tools, { cwd: options.cwd, tool, args: options.args, changeTool });
+	const plan = launchPlan(config, remote.row, tools, { cwd: options.cwd, tool, args: options.args, ...(options.continue === true ? { continue: true } : {}), changeTool });
 	if (plan.blocked !== undefined) throw new Error(plan.blocked);
 	// Codex's hook check and OpenCode's plugin check come first: a no to one must leave no lock taken over and no step done.
 	const gate = (p: LaunchPlan): Promise<CodexGate> =>

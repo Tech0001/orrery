@@ -26,8 +26,7 @@ the rest of each file as it was:
 - **`~/.gemini/config/hooks.json`**, Antigravity's global hooks: an `orrery` entry with `PreInvocation` (before each
   model call), `PreToolUse` (the guard, every tool) and `Stop` (each turn's end). Each runs `orrery agy-hook <event>`
   from the installed program (`~/.orrery/app/current`) through a fixed shell line that holds none of the hook's input.
-  A session with no agent gets an answer from that line at once, without starting Orrery, but for the guard. If Orrery
-  is gone, the line reads its input and answers as if nothing were there.
+  If Orrery is gone, the line reads its input and answers as if nothing were there.
 - **`~/.gemini/config/mcp_config.json`**: an `orrery` server, running `orrery mcp --tool antigravity`, with `zoom`,
   `date` and `search` loaded up front (agy names them `mcp_orrery_zoom`, `mcp_orrery_date`, `mcp_orrery_search`); the
   others the model reaches through agy's `call_mcp_tool`.
@@ -47,15 +46,18 @@ same.
 
 ```bash
 orrery agent <Name> --tool antigravity                    # in the current folder
+orrery agent <Name> -c                                    # continue the most recent conversation
 orrery agent <Name> --tool antigravity -- --model <id>    # pick agy's model
 orrery agent set <Name> --tool antigravity                # Antigravity from now on: orrery agent <Name>
 ```
 
-The TUI does the same from the Agents page (Enter or `L`) for an agent whose `tool` is `antigravity`.
+The TUI does the same from the Agents page (Enter or `L` to open fresh, `U` to continue the most recent session) for an agent whose `tool` is `antigravity`.
 
-- What follows `--` goes to agy, such as `--model <id>`, `--continue`, `--conversation <id>` or `-p <prompt>`.
-  `--remote-agent` is refused: a remote agent's hooks run on another machine, where nothing records or guards it.
-- A plain `agy` is not an agent's session, even in the agent's folder: no memory and no recording (see
+- `-c` / `--continue` continues the most recent conversation in this folder. What follows `--` goes to agy, such as
+  `--model <id>`, `--conversation <id>` or `-p <prompt>`. `--remote-agent` is refused: a remote agent's hooks run on
+  another machine, where nothing records or guards it.
+- Bare `agy` or `agy -c` started inside an agent's configured folder attaches to that agent automatically (unless
+  started inside another agent's or coding tool's session). Outside any agent's folder, `agy` stays plain (see
   [A plain agy](#a-plain-agy)).
 - `orrery agent` refuses an agent whose memory is still being built, and asks before opening an agent that is already
   open elsewhere (a second session is read-only), as for every tool.
@@ -116,8 +118,9 @@ like Orrery's (a server `orrery_agent` with a tool `memory` is `mcp_orrery_agent
 Orrery's approval.
 Otherwise agy asks, as for any MCP tool; `agy -p`, which can't ask, then refuses them unless a rule allows them
 (`--settings '{"permissions":{"allow":["mcp(orrery/*)"]}}'`, or `permissions.allow` in agy's settings). The server
-serves only the agent `ORRERY_AGENT` names, with its token, as the agy process was started with them, so a plain agy
-gets no memory tools.
+serves the agent `ORRERY_AGENT` names (with its token) when opened through `orrery agent`, or the agent matching agy's
+folder when started bare inside an agent's configured folder; a plain agy outside any agent's folder gets no memory
+tools.
 
 ## The status row
 
@@ -168,15 +171,19 @@ other tools' hook commands) is refused too, as in every tool.
 
 ## A plain agy
 
-An `agy` started without `orrery agent` has no `ORRERY_AGENT`: Orrery's hooks give it no memory and record nothing, and
-it gets no memory tools and no row. The guard runs with Orrery's own rules: every agent's memory, Orrery's data and
-settings, the tools' session records and Antigravity's own files are kept from it.
+An `agy` started without `orrery agent` outside any agent's configured folder has no `ORRERY_AGENT` and no folder match:
+Orrery's hooks give it no memory and record nothing, and it gets no memory tools and no row. The guard runs with
+Orrery's own rules: every agent's memory, Orrery's data and settings, the tools' session records and Antigravity's own
+files are kept from it.
+
+Inside an agent's configured folder, bare `agy` or `agy -c` picks that agent by folder (just like Claude Code), as long
+as it wasn't started nested inside another agent's or coding tool's session.
 
 ## Troubleshooting
 
-- No row, no memory and nothing recorded: the conversation is a plain `agy` (open the agent with `orrery agent <Name>
-  --tool antigravity`), or Orrery isn't connected to Antigravity (`orrery tools` shows its row; `orrery setup` or `I`
-  connects it).
+- No row, no memory and nothing recorded: the conversation is a plain `agy` outside any agent's folder (open the agent
+  with `orrery agent <Name> --tool antigravity`, or run `agy` inside the agent's configured folder), or Orrery isn't
+  connected to Antigravity (`orrery tools` shows its row; `orrery setup` or `I` connects it).
 - A status line of your own and no Orrery row: setup kept yours. Run `orrery agy-status` from it.
 - `not recording yet` after the first prompt: read `holder.log` in the agent's data folder, under `claude/`.
 - `Orrery: can't confirm this is this Antigravity's own conversation (…)`: the reason follows, such as agy not holding

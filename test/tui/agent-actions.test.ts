@@ -433,10 +433,14 @@ describe("Enter opens an agent", () => {
 		const deps = fakeDeps({ cwd: folder, loadConfig: () => alpha(folder), tools: () => [tool("pi")], launch: async (plan) => (plans.push(plan), { code: 0, signal: null }) }, [row({ name: "Alpha", folder: folder })]);
 		const app = makeApp(deps, [agentsPage]);
 		keys(app, "i");
-		expect(screen(app)).toContain("Enter or L open · M summary model · E instructions · C settings · B browse memory · R rename · A archive · Esc back");
+		expect(screen(app)).toContain("Enter or L open · U continue · M model · E instructions · C settings · B browse · R rename · A archive · Esc back");
 		keys(app, ENTER);
 		await app.idle();
 		expect(plans.map((plan) => plan.cwd)).toEqual([folder]);
+		keys(app, "u");
+		await app.idle();
+		expect(plans).toHaveLength(2);
+		expect(plans[1]?.args).toEqual(["--continue"]);
 	});
 });
 
