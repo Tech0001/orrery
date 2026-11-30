@@ -1,6 +1,6 @@
 /** orrery configuration: one TOML file describing data paths, custom model servers, SSH hosts and agents. */
 
-import { type BigIntStats, closeSync, existsSync, fstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { accessSync, type BigIntStats, closeSync, constants, existsSync, fstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, isAbsolute, join, posix, resolve } from "node:path";
 import { parse } from "smol-toml";
@@ -583,12 +583,21 @@ function realOrResolved(path: string): string {
 	}
 }
 
-/** ORRERY_CONFIG, then <home>/config.toml, then the server path. */
-export function defaultConfigPath(env: NodeJS.ProcessEnv = process.env): string {
+/**
+ * ORRERY_CONFIG, then <home>/config.toml, then the server path (`server`; tests set it) when this user may read it or
+ * nothing is there. A server path that is there but closed to this user (a folder only root and another group may
+ * open) is someone else's config: <home>/config.toml then, where a new one goes, never a server path it can't write.
+ */
+export function defaultConfigPath(env: NodeJS.ProcessEnv = process.env, server: string = DEFAULT_CONFIG_PATH): string {
 	if (env.ORRERY_CONFIG) return env.ORRERY_CONFIG;
 	const home = join(orreryHome(env), "config.toml");
 	if (existsSync(home)) return home;
-	return DEFAULT_CONFIG_PATH;
+	try {
+		accessSync(server, constants.R_OK);
+	} catch (error) {
+		if ((error as { code?: unknown }).code !== "ENOENT") return home;
+	}
+	return server;
 }
 
 export function loadConfig(file: string = defaultConfigPath()): HarnessConfig {
@@ -601,12 +610,20 @@ export function loadConfig(file: string = defaultConfigPath()): HarnessConfig {
 	return { ...parseConfig(text, dirname(resolve(file))), file: resolve(file) };
 }
 
-/** A failed read of the config `file`: when neither <home>/config.toml nor the server path exists, where Orrery looks. */
+/**
+ * A failed read of the config `file`: when there is none to read (neither <home>/config.toml nor a server config this
+ * user may read), where Orrery looks.
+ */
 function noConfigError(file: string, error: unknown, env: NodeJS.ProcessEnv): unknown {
-	if (file === DEFAULT_CONFIG_PATH && (error as { code?: unknown }).code === "ENOENT" && !env.ORRERY_CONFIG) {
-		return Object.assign(new Error(`no Orrery config at ${join(orreryHome(env), "config.toml")}; run orrery to set one up`), { code: "ENOENT" });
+	if ((error as { code?: unknown }).code !== "ENOENT" || env.ORRERY_CONFIG) return error;
+	let home: string;
+	try {
+		home = join(orreryHome(env), "config.toml");
+	} catch {
+		return error;
 	}
-	return error;
+	if (file !== DEFAULT_CONFIG_PATH && file !== home) return error;
+	return Object.assign(new Error(`no Orrery config at ${home}; run orrery to set one up`), { code: "ENOENT" });
 }
 
 /** Where a new config goes: $ORRERY_CONFIG, else <home>/config.toml. */

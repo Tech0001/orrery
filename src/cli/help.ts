@@ -200,7 +200,7 @@ const DOT_COMMANDS = ["status", "usage", "browse", "compactor", "claude-setup"];
 
 const DOT_NOTE = `An agent named "." (${DOT_COMMANDS.join(", ")}) is this session's agent: inside an agent's session, the agent it was opened as; elsewhere (in your own terminal) ORRERY_AGENT, else the agent whose folder holds the current folder.`;
 
-const CONFIG_NOTE = "Config: --config FILE, $ORRERY_CONFIG, ~/.orrery/config.toml (or under $ORRERY_HOME), or /etc/orrery/config.toml.";
+const CONFIG_NOTE = "Config: --config FILE, $ORRERY_CONFIG, ~/.orrery/config.toml (or under $ORRERY_HOME), or /etc/orrery/config.toml when you can read it.";
 
 /** What runs inside an agent's session (src/cli/gate.ts): `orrery help all` says it last. */
 const INSIDE_NOTE =

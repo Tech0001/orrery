@@ -1,9 +1,9 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { orreryHome, passwordHome, systemPasswordHome } from "../../src/agent/home.ts";
-import { DEFAULT_CONFIG_PATH, defaultConfigPath } from "../../src/agent/config.ts";
+import { DEFAULT_CONFIG_PATH, defaultConfigPath, loadConfig } from "../../src/agent/config.ts";
 import { newConfigText, userConfigPath } from "../../src/agent/config-edit.ts";
 import { parseConfig } from "../../src/agent/config.ts";
 import { tempDir } from "./support.ts";
@@ -32,6 +32,46 @@ describe("finding the config", () => {
 		writeFileSync(join(home, ".orrery", "config.toml"), "");
 		expect(defaultConfigPath(env)).toBe(join(home, ".orrery", "config.toml"));
 		expect(defaultConfigPath({ ...env, ORRERY_CONFIG: "/x/c.toml" })).toBe("/x/c.toml");
+	});
+
+	// Root opens any folder, so a closed one can't be made for it.
+	it.skipIf(process.getuid?.() === 0)("passes over a server config closed to this user: a new config goes in the home, not where it can't write", () => {
+		const home = tempDir("orrery-home-");
+		const env = { HOME: home };
+		const mine = join(home, ".orrery", "config.toml");
+		const server = join(tempDir("orrery-etc-"), "orrery");
+		// None there: the server path, where Orrery says it looks.
+		expect(defaultConfigPath(env, join(server, "config.toml"))).toBe(join(server, "config.toml"));
+		mkdirSync(server);
+		writeFileSync(join(server, "config.toml"), "");
+		// There and readable: the server's.
+		expect(defaultConfigPath(env, join(server, "config.toml"))).toBe(join(server, "config.toml"));
+		// There, in a folder this user may not open (root's and another group's, mode 750): the home's.
+		chmodSync(server, 0o000);
+		try {
+			expect(defaultConfigPath(env, join(server, "config.toml"))).toBe(mine);
+			// A file of its own this user may not read is passed over too.
+			chmodSync(server, 0o755);
+			chmodSync(join(server, "config.toml"), 0o000);
+			expect(defaultConfigPath(env, join(server, "config.toml"))).toBe(mine);
+		} finally {
+			chmodSync(server, 0o755);
+			chmodSync(join(server, "config.toml"), 0o644);
+		}
+		// Not there yet: the command says where Orrery looks, as with no server config at all.
+		vi.stubEnv("HOME", home);
+		vi.stubEnv("ORRERY_CONFIG", "");
+		vi.stubEnv("ORRERY_HOME", "");
+		try {
+			expect(() => loadConfig(mine)).toThrow(`no Orrery config at ${mine}; run orrery to set one up`);
+			expect(() => loadConfig(join(home, "other.toml"))).toThrow(/ENOENT/);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+		// The home's own config, once there, comes first as before.
+		mkdirSync(join(home, ".orrery"));
+		writeFileSync(mine, "");
+		expect(defaultConfigPath(env, join(server, "config.toml"))).toBe(mine);
 	});
 
 	it("puts a new config in the home, and a new config keeps its data beside it", () => {
