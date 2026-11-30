@@ -33,7 +33,7 @@ function fauxSources(config: HarnessConfig) {
 	return { sources: { config, credentials: new FileCredentialStore(join(config.dataDir, "c.json")), models: faux.models }, faux };
 }
 
-const NO_KEYS = { OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", OPENROUTER_API_KEY: "" };
+const NO_KEYS = { OPENAI_API_KEY: "", ANTHROPIC_API_KEY: "", GEMINI_API_KEY: "", OPENROUTER_API_KEY: "" };
 
 const orrery = (args: string[], env: Record<string, string>, cwd?: string) => {
 	const c = cliCommand(args);

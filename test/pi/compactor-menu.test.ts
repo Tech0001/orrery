@@ -7,7 +7,7 @@ import { cleanup, isolatedHome, lastAgent, pi, summarySourcesFor, world } from "
 
 // The groups shown depend on keys in the environment; the user's shell may export some.
 beforeEach(() => {
-	for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(name, "");
+	for (const name of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(name, "");
 });
 afterEach(async () => {
 	vi.unstubAllEnvs();

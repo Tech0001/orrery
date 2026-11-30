@@ -136,6 +136,10 @@ describe("summary providers", () => {
 		expect(models.getModels("openrouter").some((m) => m.id.includes("flux"))).toBe(false); // chat models only
 		expect(models.getModel("openai-api", "gpt-4.1")?.provider).toBe("openai-api");
 		expect(models.getModel("openai", "gpt-4.1")?.provider).toBe("openai");
+		const gemini4 = models.getModel("google", "gemini-4-hydrogen");
+		expect(gemini4?.api).toBe("google-generative-ai");
+		expect(gemini4?.cost.input).toBeGreaterThan(0);
+		expect(models.getModel("google", "gemini-4-neon")).toBeDefined();
 	});
 
 	it("keeps an OpenAI key apart from the ChatGPT sign-in in one credential file", async () => {

@@ -26,7 +26,7 @@ export async function loginRows(sources: SummarySources, agents: readonly AgentR
 	}));
 }
 
-/** Saves an API key for `name` (openai, anthropic, openrouter), trimmed; returns the provider's label. */
+/** Saves an API key for `name` (openai, anthropic, gemini, openrouter), trimmed; returns the provider's label. */
 export async function saveKey(sources: SummarySources, name: string, key: string, notice?: (text: string) => void): Promise<string> {
 	const provider = providerFor(sources.config, "key", name);
 	const clean = key.trim();
@@ -42,8 +42,9 @@ export async function saveKey(sources: SummarySources, name: string, key: string
 
 export { signIn } from "./summary-signin.ts";
 
-/** The API key pi's /login saved for `name` (pi's ids: openai, anthropic, openrouter). Copies keys only. */
+/** The API key pi's /login saved for `name` (openai, anthropic, gemini → pi's google, openrouter). Copies keys only. */
 export function readPiKey(name: string, env: NodeJS.ProcessEnv = process.env): string {
+	const piName = name === "gemini" ? "google" : name;
 	const file = join(env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent"), "auth.json");
 	let data: Record<string, { type?: unknown; key?: unknown }>;
 	try {
@@ -53,16 +54,16 @@ export function readPiKey(name: string, env: NodeJS.ProcessEnv = process.env): s
 		// Never the parser's message: it quotes the file, which holds keys.
 		throw new Error(`${file} could not be read as JSON.`);
 	}
-	const entry = Object.hasOwn(data, name) ? data[name] : undefined;
-	if (entry === undefined) throw new Error(`pi has no ${name} login saved.`);
+	const entry = Object.hasOwn(data, piName) ? data[piName] : undefined;
+	if (entry === undefined) throw new Error(`pi has no ${piName} login saved.`);
 	if (entry.type !== "api_key" || typeof entry.key !== "string" || !entry.key.trim()) {
-		throw new Error(`pi's ${name} login is a sign-in, not an API key; only keys are copied.`);
+		throw new Error(`pi's ${piName} login is a sign-in, not an API key; only keys are copied.`);
 	}
 	const key = entry.key.trim();
-	if (key.startsWith("!")) throw new Error(`pi gets its ${name} key from a command; enter the key with orrery login --key ${name}.`);
+	if (key.startsWith("!")) throw new Error(`pi gets its ${piName} key from a command; enter the key with orrery login --key ${name}.`);
 	// pi reads "$VAR" and "${VAR}" from its environment ("$$" and "$!" are escapes): a template, not the key itself.
 	if (/\$(\{[A-Za-z_]\w*\}|[A-Za-z_])/.test(key.replace(/\$[$!]/g, ""))) {
-		throw new Error(`pi gets its ${name} key from an environment variable; enter the key with orrery login --key ${name}.`);
+		throw new Error(`pi gets its ${piName} key from an environment variable; enter the key with orrery login --key ${name}.`);
 	}
 	return key;
 }

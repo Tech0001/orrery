@@ -88,7 +88,7 @@ check itself in the background when that one is a day old, so it never waits on 
 uninstalling). Neither notice reaches the model. OMP shows the same.
 
 Summaries use Orrery's own logins, in pi and in Claude Code alike (pi's `/login` stays for the agent's model). From a
-shell: `orrery login openai` (Sign in with ChatGPT), or `orrery login --key openai|anthropic|openrouter` for an API key
+shell: `orrery login openai` (Sign in with ChatGPT), or `orrery login --key openai|anthropic|gemini|openrouter` for an API key
 (typed hidden; `--from-pi` copies a key pi's `/login` already saved). `orrery logins` lists what is saved, never the
 keys; `orrery logout openai` or `orrery logout --key <name>` removes one.
 Orrery's logins live in its own credential file, `credentials.json` in `~/.orrery/` (the config's `credentials` key can move it), mode 0600.
@@ -96,7 +96,7 @@ Orrery's logins live in its own credential file, `credentials.json` in `~/.orrer
 Commands from Orrery:
 
 - `/memory`: messages, summaries, view size, summary model, token use, and why summaries fail or stopped.
-- `/compactor`: a menu: Sign in (ChatGPT, OpenRouter) / API key (OpenAI, Anthropic, OpenRouter) / Local, then the provider, then
+- `/compactor`: a menu: Sign in (ChatGPT, OpenRouter) / API key (OpenAI, Anthropic, Gemini, OpenRouter) / Local, then the provider, then
   the model (with prices for keys), then the thinking level (the current one first, so Enter keeps it). A long list
   (OpenRouter) asks for words to narrow it first. Each switch makes one
   test call; a failure keeps the current model and says why. `/compactor key openrouter/<model> [thinking]` switches

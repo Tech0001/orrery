@@ -104,7 +104,7 @@ export function createAgentModels(options: {
 	readonly savedLoginsOnly?: boolean;
 }): AgentModels {
 	const models = createModels({ credentials: options.credentials });
-	for (const provider of [builtinProvider("anthropic"), builtinProvider("openai"), builtinProvider("openai-codex"), openaiKeyProvider(), builtinProvider("openrouter")]) {
+	for (const provider of [builtinProvider("anthropic"), builtinProvider("openai"), builtinProvider("openai-codex"), openaiKeyProvider(), builtinProvider("openrouter"), builtinProvider("google")]) {
 		// Keep saved API keys and OAuth, but give the registry no ambient key resolver in an Ori summary agent.
 		models.setProvider(options.savedLoginsOnly && provider.auth?.apiKey !== undefined
 			? { ...provider, auth: { ...provider.auth, apiKey: envApiKeyAuth(provider.auth.apiKey.name, []) } }

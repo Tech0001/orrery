@@ -3,7 +3,8 @@
  * AGENTS.md, then the view stored for this run; zoom/date read memory; requests put the system messages first.
  */
 
-import { type Message, Type } from "@earendil-works/pi-ai";
+import type { Message } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { defineDoc, defineExtension, defineTool, GenerationTask, hook, section } from "@earendil-works/pi-durable";
 import { MASTER, type MemoryView, VIEW_DOC } from "../memory/index.ts";
 

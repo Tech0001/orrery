@@ -14,8 +14,8 @@ import { InputModal, MessageModal, menuUI, SecretModal, SelectModal } from "./di
 import { expandHome, wireAgent } from "./pages/agent-actions.ts";
 import { signInInteraction } from "./signin.ts";
 
-const WAYS = ["Sign in to ChatGPT", "Add an Anthropic key", "Add an OpenAI key", "Add an OpenRouter key", "Sign in to OpenRouter"] as const;
-const KEY_NAMES: Record<string, string> = { "Add an Anthropic key": "anthropic", "Add an OpenAI key": "openai", "Add an OpenRouter key": "openrouter" };
+const WAYS = ["Sign in to ChatGPT", "Add an Anthropic key", "Add a Gemini key", "Add an OpenAI key", "Add an OpenRouter key", "Sign in to OpenRouter"] as const;
+const KEY_NAMES: Record<string, string> = { "Add an Anthropic key": "anthropic", "Add a Gemini key": "gemini", "Add an OpenAI key": "openai", "Add an OpenRouter key": "openrouter" };
 const errorText = (error: unknown) => safeText(error instanceof Error ? error.message : String(error));
 
 /** The answer for data_dir, or undefined when it is the config's own folder (memory then lives beside the config). */

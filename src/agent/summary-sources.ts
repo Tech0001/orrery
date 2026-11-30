@@ -21,8 +21,8 @@ export const GROUP_TITLES: Record<SourceGroup, string> = { signin: "Sign in", ke
 // Null-prototype tables: a typed name such as "constructor" must not find an inherited member.
 const plain = (entries: Record<string, string>): Record<string, string> => Object.assign(Object.create(null) as Record<string, string>, entries);
 const SIGNIN = plain({ openai: "openai", openrouter: "openrouter" });
-const KEYS = plain({ openai: "openai-api", anthropic: "anthropic", openrouter: "openrouter" });
-const ENV = plain({ "openai-api": "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openrouter: "OPENROUTER_API_KEY" });
+const KEYS = plain({ openai: "openai-api", anthropic: "anthropic", gemini: "google", openrouter: "openrouter" });
+const ENV = plain({ "openai-api": "OPENAI_API_KEY", anthropic: "ANTHROPIC_API_KEY", google: "GEMINI_API_KEY", openrouter: "OPENROUTER_API_KEY" });
 const KNOWN = new Set(["openai", ...Object.values(KEYS)]);
 
 export interface SummarySources {
@@ -67,11 +67,11 @@ function table(config: HarnessConfig, group: SourceGroup): Record<string, string
 }
 
 /** What a refusal says when a key was typed where a provider name goes. The typed text is never repeated. */
-export const KEY_NOT_NAME = "That looks like a key, not a provider name: run `orrery login --key <openai|anthropic|openrouter>` and paste it at the hidden prompt.";
+export const KEY_NOT_NAME = "That looks like a key, not a provider name: run `orrery login --key <openai|anthropic|gemini|openrouter>` and paste it at the hidden prompt.";
 
 /** Whether text typed as a name looks like a key instead (kept simple on purpose). */
 export function looksLikeKey(text: string): boolean {
-	return /^sk-/i.test(text) || text.length > 40;
+	return /^sk-/i.test(text) || /^AIza/.test(text) || text.length > 40;
 }
 
 /** The registry id for a picker entry ("key", "openrouter" → "openrouter"), or a plain error that never repeats `name`. */
