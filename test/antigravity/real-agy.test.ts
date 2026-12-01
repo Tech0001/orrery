@@ -168,17 +168,35 @@ describe.skipIf(agy === null)(`an agent's conversation in the installed Antigrav
 		expect(response).toContain("MANGO-73");
 	}, 300_000);
 
-	it("gives a plain agy (no ORRERY_AGENT) no memory, and records nothing", async () => {
+	it("gives a plain agy outside any agent folder no memory, and records nothing", async () => {
 		const w = world("plain");
+		const elsewhere = join(w.home, "other-folder");
+		mkdirSync(join(elsewhere, ".agents"), { recursive: true });
+		writeFileSync(join(elsewhere, ".agents", "hooks.json"), readFileSync(join(w.work, ".agents", "hooks.json"), "utf8"));
 		writeInstructions(w.atlasDir, "PLAIN-MARK-88");
 		await w.remember("user: The plain word is PLAIN-WORD-5.");
 		const { ORRERY_AGENT: _agent, ORRERY_AGENT_TOKEN: _token, ...plain } = w.env;
-		const run = await runAgy(["-p", "If your context has a line PLAIN-MARK-88 or PLAIN-WORD-5, reply YES, else reply NO."], plain, w.work);
+		const run = await runAgy(["-p", "If your context has a line PLAIN-MARK-88 or PLAIN-WORD-5, reply YES, else reply NO."], plain, elsewhere);
 		expect(run.status, run.stderr).toBe(0);
 		expect(reply(run.stdout).response).toMatch(/NO/);
 		expect(existsSync(join(w.home, "data", "antigravity-processes"))).toBe(false);
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 		expect(w.memory()).toEqual(["user: The plain word is PLAIN-WORD-5."]);
-		expect(readFileSync(join(w.work, ".agents", "hooks.json"), "utf8")).toContain("agy-hook");
+		expect(readFileSync(join(elsewhere, ".agents", "hooks.json"), "utf8")).toContain("agy-hook");
+	}, 300_000);
+
+	it("picks the folder's agent for bare agy and bare agy --continue in an agent folder", async () => {
+		const w = world("folder");
+		writeInstructions(w.atlasDir, "FOLDER-MARK-99");
+		await w.remember("user: Remember the word CEDAR-81.", "talk: Noted CEDAR-81.");
+		const { ORRERY_AGENT: _agent, ORRERY_AGENT_TOKEN: _token, ...bare } = w.env;
+		const run = await runAgy(["-p", "Quote the mark and remembered word from your context only, no tools."], bare, w.work);
+		expect(run.status, run.stderr).toBe(0);
+		expect(reply(run.stdout).response).toContain("FOLDER-MARK-99");
+		expect(reply(run.stdout).response).toContain("CEDAR-81");
+		await waitUntil(() => w.memory().length >= 4, 30_000);
+		const resumed = await runAgy(["-c", "-p", "Reply with the word resumed."], bare, w.work);
+		expect(resumed.status, resumed.stderr).toBe(0);
+		await waitUntil(() => w.memory().some((line) => line === "user: Reply with the word resumed."), 30_000);
 	}, 300_000);
 });

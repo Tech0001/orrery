@@ -56,7 +56,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentConfig, HarnessConfig } from "../agent/config.ts";
+import { type AgentConfig, agentForCwd, type HarnessConfig } from "../agent/config.ts";
 import { beingMade, publish, removeStale, stray, temporaryOf } from "../agent/exclusive.ts";
 import { AGENT_ENV, agentNamed, claimToken, refusedNotice, TOKEN_ENV, tokenForm, tokenHeld } from "../agent/pick.ts";
 import { processAlive, processEnvRead } from "../agent/process.ts";
@@ -107,6 +107,8 @@ export interface CodexAsker {
 	readonly parent?: number;
 	/** The Codex session the asker's event is of (the hook's session_id); the memory server has none. */
 	readonly session?: string;
+	/** Antigravity's working folder (processCwd), when ORRERY_AGENT is not set: picks the agent whose folder holds it. */
+	readonly cwd?: string;
 	/** How a coding tool's session that is no agent's is looked for (src/agent/plain-nested.ts); tests pass their own. */
 	readonly plain?: PlainDeps;
 }
@@ -354,12 +356,22 @@ function hostAgent(host: PickHost, config: HarnessConfig, asking: CodexAsker): C
 	if (unproven !== undefined) return unproven;
 	if (!asking.takeover) {
 		// An event: its own claim, the common case, needs nothing more. Without one, a process decided nested stays so;
-		// one whose start can't be read is judged by nothing more (fail closed).
-		const pick = claimed(host, config, asking, false);
-		if (pick.kind === "agent") return pick;
+		// one whose start can't be read is judged by nothing more (fail closed). For Antigravity without ORRERY_AGENT,
+		// the agent's folder decides once confirmed not nested.
+		const byEnv = (asking.env[AGENT_ENV]?.trim() ?? "") !== "";
 		const asker = identityOf(asking.env, asking.pid);
 		const decided = asker === undefined ? undefined : ownDecision(host, config, asking.pid, asker);
 		if (decided?.kind === "nested") return nestedPick(decided);
+		if (!byEnv && host === "antigravity" && asking.cwd !== undefined) {
+			if (decided === undefined) {
+				const nested = hostNested(host, config, asking.env, asking.pid, asking.plain);
+				if (nested !== undefined) return nested;
+			}
+			const folder = agentForCwd(config, asking.cwd);
+			if (folder !== undefined) return { kind: "agent", agent: folder };
+		}
+		const pick = claimed(host, config, asking, false);
+		if (pick.kind === "agent") return pick;
 		return asker !== undefined && decided === undefined && pick.kind === "refused" ? { ...pick, undecided: true } : pick;
 	}
 	const identity = identityOf(asking.env, asking.pid);
@@ -394,7 +406,13 @@ function hostAgent(host: PickHost, config: HarnessConfig, asking: CodexAsker): C
 function claimed(host: PickHost, config: HarnessConfig, asking: CodexAsker, takeover: boolean): CodexPicked {
 	const label = HOSTS[host].label;
 	const name = asking.env[AGENT_ENV]?.trim();
-	if (!name) return { kind: "refused", notice: `Orrery: ORRERY_AGENT is not set in this ${label}, so it is no agent's; this session runs without memory. Open an agent with orrery agent <Name> --tool ${host}.` };
+	if (!name) {
+		if (host === "antigravity" && asking.cwd !== undefined) {
+			const folder = agentForCwd(config, asking.cwd);
+			if (folder !== undefined) return { kind: "agent", agent: folder };
+		}
+		return { kind: "refused", notice: `Orrery: ORRERY_AGENT is not set in this ${label}, so it is no agent's; this session runs without memory. Open an agent with orrery agent <Name> --tool ${host}.` };
+	}
 	const agent = agentNamed(config, name);
 	if (agent === undefined) return { kind: "refused", notice: refusedNotice({ kind: "unknown", name }) };
 	const token = asking.env[TOKEN_ENV];

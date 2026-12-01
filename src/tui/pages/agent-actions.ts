@@ -131,12 +131,13 @@ async function checkedOrPlain(app: App, plan: LaunchPlan): Promise<LaunchPlan | 
 
 /**
  * Enter and L: open the agent in its tool as the agent (src/agent/launch.ts), where the person says, after what the launch
- * plan asks. A remote agent's remote is asked first, so an agent open on another machine is refused before any question.
+ * plan asks (U: continue the tool's most recent session). A remote agent's remote is asked first, so an agent open on
+ * another machine is refused before any question.
  */
-export function launchAgent(app: App, row: AgentRow | undefined): void {
+export function launchAgent(app: App, row: AgentRow | undefined, options: { readonly continue?: boolean } = {}): void {
 	const config = app.config;
 	if (row === undefined || config === undefined) return;
-	app.run(`Launching ${row.name}`, async () => {
+	app.run(`${options.continue === true ? "Continuing" : "Launching"} ${row.name}`, async () => {
 		// A tool this version doesn't know (a typo, or a newer Orrery's): refused before anything runs, the remote's check included.
 		const unknown = unknownToolRefusal(row);
 		if (unknown !== undefined) throw new Error(unknown);
@@ -147,7 +148,7 @@ export function launchAgent(app: App, row: AgentRow | undefined): void {
 		if (cwd === undefined) return undefined;
 		// Grok's row says whether Grok's settings are as approved only for a Grok launch.
 		const tools = app.deps.tools(gate.row.tool === "grok" ? { grokSettings: true } : {});
-		const plan = launchPlan(config, gate.row, tools, { cwd });
+		const plan = launchPlan(config, gate.row, tools, { cwd, ...(options.continue === true ? { continue: true } : {}) });
 		const label = launchLabel(plan);
 		if (plan.blocked !== undefined) throw new Error(plan.blocked);
 		// Codex's hook check and OpenCode's plugin check come first: a no to one must leave no lock taken over and no step done.

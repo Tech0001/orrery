@@ -14,10 +14,11 @@
  * - It reads the agent's message count alone, never a word of memory, and writes nothing. Every error prints nothing.
  */
 
-import type { AgentConfig, HarnessConfig } from "../agent/config.ts";
+import { type AgentConfig, agentForCwd, type HarnessConfig } from "../agent/config.ts";
 import { holderFresh, openElsewhere, readHolder } from "../agent/handover.ts";
 import { readMessageCount } from "../agent/memory-read.ts";
 import { AGENT_ENV } from "../agent/pick.ts";
+import { processCwd } from "../agent/process.ts";
 import { liveSession } from "../agent/sessions.ts";
 import { safeText } from "../agent/source-labels.ts";
 import { type StatusState, statusText } from "../agent/status-text.ts";
@@ -34,6 +35,7 @@ export interface AgyStatusContext {
 	readonly agyParent?: number;
 	readonly alive?: (pid: number) => boolean;
 	readonly envOf?: (pid: number, names: readonly string[]) => Readonly<Record<string, string>> | undefined;
+	readonly cwdOf?: (pid: number) => string | undefined;
 }
 
 const ANOTHER = "this Antigravity records another of its conversations now";
@@ -62,16 +64,19 @@ function conversationOf(stdin: string): string | undefined {
 }
 
 function rowOf(stdin: string, ctx: AgyStatusContext): string | undefined {
-	if ((ctx.env[AGENT_ENV]?.trim() ?? "") === "") return undefined;
 	const pid = ctx.agyPid ?? agyPid();
 	if (pid === undefined) return undefined;
 	const launched = launchedEnv("antigravity", ctx.env, (ctx.envOf ?? startEnvOf)(pid, LAUNCH_VARIABLES));
 	if ("refused" in launched) return undefined;
+	const byEnv = (launched.env[AGENT_ENV]?.trim() ?? "") !== "";
+	const hostCwd = byEnv ? undefined : (ctx.cwdOf ?? processCwd)(pid);
+	if (!byEnv && (hostCwd === undefined || agentForCwd(ctx.config, hostCwd) === undefined)) return undefined;
 	const conversation = conversationOf(stdin);
 	const pick = antigravityAgent(ctx.config, {
 		env: launched.env,
 		pid,
 		takeover: false,
+		...(hostCwd === undefined ? {} : { cwd: hostCwd }),
 		...(conversation === undefined ? {} : { session: conversation }),
 		...(ctx.agyParent === undefined ? {} : { parent: ctx.agyParent }),
 		...(ctx.alive === undefined ? {} : { alive: ctx.alive }),

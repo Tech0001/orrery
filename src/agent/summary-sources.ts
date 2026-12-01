@@ -5,11 +5,12 @@
  */
 
 import type { CredentialStore, Models } from "@earendil-works/pi-ai";
-import { agentForCwd, type HarnessConfig, type AgentConfig, type ModelChoice } from "./config.ts";
+import { agentForCwd, type HarnessConfig, type AgentConfig, type ModelChoice, type ThinkingLevel } from "./config.ts";
 import { credentialOrigin, FileCredentialStore } from "./credentials.ts";
 import { agentModelSource, sourceCompactorModel } from "./model-source.ts";
 import { createAgentModels, savedSummaryLoginsOnly } from "./models.ts";
 import { isOpenCodeChoice, OPENCODE_ONLY_INSIDE } from "./opencode-source.ts";
+import { fetchOpenRouterUserModels, supportedThinkingLevels, writeCachedOpenRouterModels } from "./openrouter-models.ts";
 import { explainFailure, providerLabel } from "./source-labels.ts";
 
 export { explainFailure, providerLabel } from "./source-labels.ts";
@@ -30,12 +31,14 @@ export interface SummarySources {
 	readonly credentials: CredentialStore;
 	readonly models: Models;
 	readonly savedLoginsOnly?: boolean;
+	/** Optional fetch override for live OpenRouter model refresh (tests). */
+	readonly fetchOpenRouter?: typeof fetch;
 }
 
 /** orrery's own logins and models: the same for the shell, pi and Claude Code's holder. */
 export function summarySources(config: HarnessConfig, credentials: CredentialStore = new FileCredentialStore(config.credentialsPath), agent: Pick<AgentConfig, "launcher"> | undefined = agentForCwd(config, process.cwd())): SummarySources {
 	const savedLoginsOnly = savedSummaryLoginsOnly(agent);
-	return { config, credentials, savedLoginsOnly, models: createAgentModels({ credentials, providers: config.providers, savedLoginsOnly }) };
+	return { config, credentials, savedLoginsOnly, models: createAgentModels({ credentials, providers: config.providers, savedLoginsOnly, dataDir: config.dataDir }) };
 }
 
 /** summarySources, after the one-time move of an old OpenAI key. A credential file it cannot read is left for use to report. */
@@ -144,6 +147,36 @@ export interface ModelEntry {
 	readonly contextWindow: number;
 	/** Dollars per million tokens, for key sources. */
 	readonly price?: { readonly input: number; readonly output: number };
+	/** Thinking levels this model supports (from live OpenRouter metadata or pi-ai's catalog). */
+	readonly thinkingLevels: readonly ThinkingLevel[];
+}
+
+/**
+ * Refreshes OpenRouter's live model catalog for this account (`/api/v1/models/user`, reflecting ZDR/privacy and provider
+ * settings plus each model's live `reasoning.supported_efforts`) and caches it for offline restarts. Falls back quietly
+ * to the built-in/cached catalog on failure, returning a short note. No-op for other providers.
+ */
+export async function refreshProviderModels(sources: SummarySources, provider: string): Promise<{ readonly refreshed: boolean; readonly note?: string }> {
+	if (provider !== "openrouter") return { refreshed: false };
+	const resolved = await sources.models.getAuth("openrouter");
+	const apiKey = resolved?.auth.apiKey;
+	if (!apiKey) return { refreshed: false };
+	try {
+		const live = await fetchOpenRouterUserModels(apiKey, {
+			builtin: sources.models.getModels("openrouter"),
+			...(sources.fetchOpenRouter === undefined ? {} : { fetch: sources.fetchOpenRouter }),
+		});
+		if (live === undefined) return { refreshed: false };
+		const existing = sources.models.getProvider("openrouter");
+		const registry = sources.models as { setProvider?: (provider: typeof existing) => void };
+		if (existing !== undefined && typeof registry.setProvider === "function") {
+			registry.setProvider({ ...existing, getModels: () => live as never, getAllModels: () => live as never });
+		}
+		writeCachedOpenRouterModels(sources.config.dataDir, live);
+		return { refreshed: true };
+	} catch {
+		return { refreshed: false, note: "couldn't refresh OpenRouter models; showing built-in list" };
+	}
 }
 
 /** A source's chat models, sorted by id, keeping those whose id or name holds every word of `filter`. */
@@ -158,7 +191,13 @@ export function listModels(sources: SummarySources, provider: string, filter = "
 	const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
 	return models
 		.filter((m) => words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w)))
-		.map((m) => ({ id: m.id, name: m.name, contextWindow: m.contextWindow, ...(priced ? { price: { input: m.cost.input, output: m.cost.output } } : {}) }))
+		.map((m) => ({
+			id: m.id,
+			name: m.name,
+			contextWindow: m.contextWindow,
+			...(priced ? { price: { input: m.cost.input, output: m.cost.output } } : {}),
+			thinkingLevels: supportedThinkingLevels(m),
+		}))
 		.sort((a, b) => a.id.localeCompare(b.id));
 }
 

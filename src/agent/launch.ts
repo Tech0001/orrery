@@ -110,6 +110,8 @@ export interface LaunchOptions {
 	readonly tool?: AgentTool;
 	/** Handed to the tool as they are (orrery agent … -- <tool arguments>). */
 	readonly args?: readonly string[];
+	/** Continue the tool's most recent session in this folder (-c / --continue, or `resume --last` for Codex). */
+	readonly continue?: boolean;
 	/** How the person picks another tool where they are, ending the not-on-PATH text (default: the TUI's C). */
 	readonly changeTool?: string;
 	/** The command words that run this Orrery's CLI, for Codex's hooks and MCP server (default orreryCommand; tests). */
@@ -268,6 +270,20 @@ export function unknownToolRefusal(agent: { readonly name: string; readonly unkn
 	return `${agent.name} is set up for an unknown tool "${safeText(agent.unknownTool)}": a typo, or set by a newer Orrery. Set its tool (C in the TUI, or orrery agent set ${agent.name} --tool T), or update Orrery (orrery update). Nothing was run.`;
 }
 
+/** The tool arguments for `options.continue`: prepends each tool's continue-last-session flag unless already resuming. */
+export function continueArgs(tool: AgentTool, existing: readonly string[]): readonly string[] {
+	const own = existing.indexOf("--") < 0 ? existing : existing.slice(0, existing.indexOf("--"));
+	if (tool === "codex") {
+		if (own[0] === "resume" || own[0] === "fork") return existing;
+		return ["resume", "--last", ...existing];
+	}
+	const resuming = new Set(["-c", "--continue", "-r", "--resume", "--conversation", "-s", "--session"]);
+	if (own.some((word) => resuming.has(word) || word.startsWith("--resume=") || word.startsWith("--conversation=") || word.startsWith("--session="))) {
+		return existing;
+	}
+	return ["--continue", ...existing];
+}
+
 /**
  * What opening `row` runs, where, and what to say or ask first. The tool starts in `options.cwd` (default: the agent's
  * folder, else this process's folder) as the agent: ORRERY_AGENT and a fresh token in its environment.
@@ -279,11 +295,12 @@ export function launchPlan(config: HarnessConfig, row: AgentRow, tools: readonly
 	const check = tools.find((t) => t.id === tool);
 	// An agent with no default folder opens here.
 	const cwd = resolve(options.cwd ?? row.folder ?? process.cwd());
+	const initialArgs = options.continue === true ? continueArgs(tool, options.args ?? []) : [...(options.args ?? [])];
 	const base = {
 		agent: row.name,
 		tool,
 		...(agent.launcher === "ori" ? { launcher: "ori" as const } : {}),
-		args: [...(options.args ?? [])],
+		args: [...initialArgs],
 		cwd,
 		env: { [AGENT_ENV]: agent.name, [TOKEN_ENV]: newToken() },
 		agentDir: agent.dir,

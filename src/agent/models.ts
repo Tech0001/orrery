@@ -13,6 +13,7 @@ import type { ChatTurn, CompactorModel, CompactorReply } from "../memory/index.t
 import { trackedSummaryCall } from "./cache-marks.ts";
 import { chatTurnsToMessages } from "./chat-turns.ts";
 import type { CustomProviderConfig, AgentConfig, ModelChoice } from "./config.ts";
+import { mergeOpenRouterModels, readCachedOpenRouterModels } from "./openrouter-models.ts";
 
 /**
  * pi-ai's compat API: the host's copy when it has the model registry (pi embeds one), else `load()`. OMP serves
@@ -102,9 +103,13 @@ export function createAgentModels(options: {
 	readonly credentials: CredentialStore;
 	readonly providers: readonly CustomProviderConfig[];
 	readonly savedLoginsOnly?: boolean;
+	readonly dataDir?: string;
 }): AgentModels {
 	const models = createModels({ credentials: options.credentials });
-	for (const provider of [builtinProvider("anthropic"), builtinProvider("openai"), builtinProvider("openai-codex"), openaiKeyProvider(), builtinProvider("openrouter"), builtinProvider("google")]) {
+	const cachedOpenRouter = readCachedOpenRouterModels(options.dataDir);
+	for (const base of [builtinProvider("anthropic"), builtinProvider("openai"), builtinProvider("openai-codex"), openaiKeyProvider(), builtinProvider("openrouter"), builtinProvider("google")]) {
+		const merged = base.id === "openrouter" && cachedOpenRouter.length > 0 ? mergeOpenRouterModels(base.getModels(), cachedOpenRouter) : undefined;
+		const provider = merged === undefined ? base : { ...base, getModels: () => merged as ReturnType<Provider["getModels"]>, getAllModels: () => merged as never };
 		// Keep saved API keys and OAuth, but give the registry no ambient key resolver in an Ori summary agent.
 		models.setProvider(options.savedLoginsOnly && provider.auth?.apiKey !== undefined
 			? { ...provider, auth: { ...provider.auth, apiKey: envApiKeyAuth(provider.auth.apiKey.name, []) } }

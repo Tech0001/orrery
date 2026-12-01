@@ -419,7 +419,7 @@ describe("sorting the Agents list with s", () => {
 		const app = makeApp(fakeDeps({}, agents), [agentsPage]);
 		expect(hint(app)).toMatch(/^Enter open · i details · N new · M model · E instructions · C settings · s sort: config/);
 		keys(app, "i");
-		expect(hint(app)).toMatch(/^Esc back · Enter open · M model · E instructions · C settings · B browse · R rename · A archive/);
+		expect(hint(app)).toMatch(/^Esc back · Enter open · U continue · M model · E instructions · C settings · B browse · R rename · A archive/);
 	});
 
 	it("fits its hint and every line in the window", () => {
@@ -438,7 +438,7 @@ describe("the help screen", () => {
 		expect(text).toContain("A archive");
 		expect(text).toMatch(/s sort \(config, name, last message, needs attention\)/);
 		expect(text).toContain("Enter        open ");
-		expect(text).toContain("Agents:  Enter or L open · i details · N new agent · M summary model · E instructions · C settings");
+		expect(text).toContain("Agents:  Enter or L open · U continue last session · i details · N new agent · M summary model · E instructions");
 		for (const width of [60, 120]) for (const line of app.render(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 	});
 });

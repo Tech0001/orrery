@@ -63,7 +63,7 @@ describe("/compactor menu", () => {
 		sources.summary.setResponses([fauxAssistantMessage("", { stopReason: "error", errorMessage: "connect ECONNREFUSED 127.0.0.1:9" })]);
 		const failed = scripted(["Local", "faux-2  ·  128K", "off"]);
 		expect(await compactorMenu(failed.ui, sources, agentTarget(agent))).toMatch(new RegExp(`^Not switched: .+\\.\\nsummaries: ${summaries} \\(off\\) · from config$`));
-		expect(failed.shown.map((s) => s.options)).toEqual([["Local", "Sign in"], ["faux-1  ·  128K", "faux-2  ·  128K"], ["off", "minimal", "low", "medium", "high", "xhigh", "max"]]);
+		expect(failed.shown.map((s) => s.options)).toEqual([["Local", "Sign in"], ["faux-1  ·  128K", "faux-2  ·  128K"], ["off", "minimal", "low", "medium", "high"]]);
 		expect(agent.compactorSource).toBe("config");
 
 		sources.summary.setResponses([fauxAssistantMessage("OK")]);
@@ -80,7 +80,7 @@ describe("/compactor menu", () => {
 		run.dialogs.answers.push("Local", "faux-2  ·  128K", "high");
 		await run.session.prompt("/compactor");
 		expect(run.dialogs.shown.map((dialog) => dialog.title).at(-1)).toBe("Thinking (now off):");
-		expect(run.dialogs.shown.at(-1)?.options).toEqual(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+		expect(run.dialogs.shown.at(-1)?.options).toEqual(["off", "minimal", "low", "medium", "high"]);
 		expect(run.notices.at(-1)?.message).toBe(`summaries: ${FAUX_SUMMARY.provider}/faux-2 (high) · set in chat`);
 		expect(lastAgent().compactorModel.thinking).toBe("high");
 	});

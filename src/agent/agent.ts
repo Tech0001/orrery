@@ -194,7 +194,7 @@ export class Agent {
 		try {
 			const models =
 				options.models ??
-				createAgentModels({ credentials: new FileCredentialStore(options.config.credentialsPath), providers: options.config.providers });
+				createAgentModels({ credentials: new FileCredentialStore(options.config.credentialsPath), providers: options.config.providers, dataDir: options.config.dataDir });
 			if (models.getModel(configModel.provider, configModel.modelId) === undefined) {
 				throw new Error(`Unknown model ${configModel.provider}/${configModel.modelId}`);
 			}
@@ -210,7 +210,7 @@ export class Agent {
 			}
 			const view = new MemoryView(store, config.memory.viewBytes);
 			const summaryModels = options.models ?? (savedSummaryLoginsOnly(config)
-				? createAgentModels({ credentials: new FileCredentialStore(options.config.credentialsPath), providers: options.config.providers, savedLoginsOnly: true })
+				? createAgentModels({ credentials: new FileCredentialStore(options.config.credentialsPath), providers: options.config.providers, savedLoginsOnly: true, dataDir: options.config.dataDir })
 				: models);
 			const compactor = createAgentCompactor(config, summaryModels, store, view, relay, compactorChosen);
 			// An agent with no default folder (one added or pulled without one) works where `orrery run` started.

@@ -92,7 +92,7 @@ agent's folder, it asks whether to open the agent here or there. Its tool starts
 
 | Page | Keys |
 | --- | --- |
-| **1 Agents** | **Enter** open · **i** details · **N** new · **M** summary model · **E** instructions · **C** settings · **s** sort · **/** filter. On an agent's details: **B** browse its memory, **R** rename it, **A** archive it |
+| **1 Agents** | **Enter** open · **U** continue · **i** details · **N** new · **M** summary model · **E** instructions · **C** settings · **s** sort · **/** filter. On an agent's details: **B** browse its memory, **R** rename it, **A** archive it |
 | **2 Logins** | **A** add or replace a sign-in or key · **T** test · **D** remove · **R** add a remote |
 | **3 Usage** | **+** / **-** more or fewer days |
 | **4 Tools** | **Enter** details · **I** install or repair Orrery's side of pi, OMP, Claude Code, Grok or Antigravity |
@@ -116,8 +116,8 @@ memory, up to 32 KB. Only you edit them: an agent can suggest a change in chat b
 **Default folder.** An agent can have one (`folder = "…"`, or **C** in the TUI). Starting its tool there, or in any
 folder inside it, picks that agent automatically, as if you had run `orrery agent`. Choose a folder that belongs to
 the agent, not a broad one like your home folder, or every session under it records into that agent. With no default
-folder, the agent opens only through Orrery. Claude Code needs one setup step per agent first; Codex, OpenCode, Grok
-and Antigravity never pick an agent by its folder, and open agents only through Orrery; see [Coding tools](#coding-tools).
+folder, the agent opens only through Orrery. Claude Code and Antigravity pick an agent by its folder once connected;
+Codex, OpenCode and Grok never pick an agent by its folder, and open agents only through Orrery; see [Coding tools](#coding-tools).
 
 **Importing chats.** **N**, then **From an existing chat**, lists your Claude Code and Codex chats, newest first,
 and marks the ones written to in the last ten minutes as in use. Pick one, or mark several with Space and they are
@@ -161,8 +161,9 @@ The **Logins** page does the same. Orrery keeps its own logins, separate from yo
 
 To choose an agent's summary model, press **M** on the Agents page, or use `orrery compactor Atlas` to see its
 current one, `orrery compactor Atlas signin` (or `key`, `local`) to list choices, and, for example,
-`orrery compactor Atlas key anthropic/<model>` to switch. The new model is tested with a real call first; if that
-fails, the agent keeps the old one.
+`orrery compactor Atlas key anthropic/<model>` to switch. For OpenRouter, Orrery pulls the models and supported thinking
+levels available to your account (respecting ZDR and privacy settings) and caches them locally. The new model is tested
+with a real call first; if that fails, the agent keeps the old one.
 
 A local server looks like this in `config.toml`:
 
@@ -204,8 +205,9 @@ its command line, and asks to connect Orrery to Grok first when it isn't; a plai
 It also asks before launching when Grok's hooks, MCP servers or plugins changed since you approved them
 (`orrery grok-settings`; [details](docs/grok.md#groks-settings-check)). The Antigravity CLI is connected once the
 same way: one entry of Orrery's each in its hooks, MCP config and status-line settings. Open its agents with `orrery
-agent Atlas --tool antigravity` (pick agy's model with `-- --model <id>`); Orrery's hooks give the model the agent's
-memory and instructions in the conversation, and again after each compaction, and a plain `agy` is not an agent's
+agent Atlas --tool antigravity` (or `-c` to continue; pick agy's model with `-- --model <id>`), or run `agy` / `agy -c`
+directly inside an agent's configured folder; Orrery's hooks give the model the agent's memory and instructions in the
+conversation, and again after each compaction, while a plain `agy` outside any agent's folder is not an agent's
 session. Inside a plain session of any coding tool, `orrery` reads no agent's memory and changes nothing; see [Sessions that
 are no agent's](#sessions-that-are-no-agents).
 

@@ -4,13 +4,14 @@
  * (src/agent/tools.ts rewriteKeepingCopy):
  * - `~/.gemini/config/hooks.json` (Antigravity's global hooks, which its App and IDE load too): `orrery`, with
  *   PreInvocation, PreToolUse (every tool) and Stop, each running a fixed shell line that execs Orrery's stable command
- *   (app/current's: src/install/layout.ts) as `agy-hook <event>`. A session with no ORRERY_AGENT (a plain agy, the App,
- *   the IDE) gets PreInvocation's and Stop's idle answer from the line itself, without starting Orrery; its tool calls
- *   still go to the guard. With no command there (Orrery removed) each reads its input and gives the idle answer (for
- *   PreToolUse, nothing, which agy takes as allow), so agy shows no hook error.
+ *   (app/current's: src/install/layout.ts) as `agy-hook <event>`. A session outside any agent (no ORRERY_AGENT and not
+ *   in an agent's folder: a plain agy, the App, the IDE) gets PreInvocation's and Stop's idle answer at once; its tool
+ *   calls still go to the guard. With no command there (Orrery removed) each reads its input and gives the idle answer
+ *   (for PreToolUse, nothing, which agy takes as allow), so agy shows no hook error.
  * - `~/.gemini/config/mcp_config.json`: `mcpServers.orrery`, running `orrery mcp --tool antigravity`, its memory tools
  *   eager (agy then calls them as mcp_orrery_<tool>, and the guard approves them in an agent's session). agy gives its
- *   servers its own environment (seen live), so the server finds the launch's ORRERY_AGENT and token.
+ *   servers its own environment (seen live), so the server finds the launch's ORRERY_AGENT and token, or the agent's
+ *   folder.
  * - `~/.gemini/antigravity-cli/settings.json`: `statusLine`, running `orrery agy-status` below agy's own row
  *   (`stack_with_default`); a status line of the person's own stays.
  * Only a version that answers `agy-hook` (AGY_SINCE on) is wired: an older Orrery answers the guard with an error, which
@@ -57,8 +58,14 @@ const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 const IDLE = { "pre-invocation": "{}", stop: '{"decision":"stop"}', "pre-tool-use": "" } as const;
 type Event = keyof typeof IDLE;
 
-/** The shell line agy runs for `event`: Orrery's command when it is there (and, but for the guard, the session an agent's). */
+/** The shell line agy runs for `event`: Orrery's command when it is there, else the idle answer. */
 export function agyHookCommand(orrery: string, event: Event): string {
+	const idle = IDLE[event] === "" ? "" : ` printf '%s' ${quoted(IDLE[event])};`;
+	return `o=${quoted(orrery)}; [ -x "$o" ] || { cat >/dev/null;${idle} exit 0; }; exec "$o" agy-hook ${event}`;
+}
+
+/** Pre-0.14.0 hook line (short-circuited without ORRERY_AGENT): still recognized for seamless upgrade and uninstall. */
+function legacyAgyHookCommand(orrery: string, event: Event): string {
 	const idle = IDLE[event] === "" ? "" : ` printf '%s' ${quoted(IDLE[event])};`;
 	const agentOnly = event === "pre-tool-use" ? "" : ' && [ -n "$ORRERY_AGENT" ]';
 	return `o=${quoted(orrery)}; [ -x "$o" ]${agentOnly} || { cat >/dev/null;${idle} exit 0; }; exec "$o" agy-hook ${event}`;
@@ -73,15 +80,21 @@ export function agyHookEntry(orrery: string): Record<string, unknown> {
 	return { PreInvocation: [handler("pre-invocation")], PreToolUse: [{ matcher: "", hooks: [handler("pre-tool-use")] }], Stop: [handler("stop")] };
 }
 
+/** Pre-0.14.0 hooks.json entry, recognized so setup/update upgrades it cleanly and uninstall removes it. */
+function legacyAgyHookEntry(orrery: string): Record<string, unknown> {
+	const handler = (event: Event) => ({ type: "command", command: legacyAgyHookCommand(orrery, event), timeout: TIMEOUTS[event] });
+	return { PreInvocation: [handler("pre-invocation")], PreToolUse: [{ matcher: "", hooks: [handler("pre-tool-use")] }], Stop: [handler("stop")] };
+}
+
 const SCRIPT_START = /^o='((?:[^']|'\\'')*)'; /;
 
-/** The Orrery command an `orrery` hooks entry runs, when it is exactly what agyHookEntry writes; else undefined. */
+/** The Orrery command an `orrery` hooks entry runs, when it is Orrery's (current or pre-0.14.0); else undefined. */
 export function agyHookTarget(entry: unknown): string | undefined {
 	const command = (entry as { PreInvocation?: { command?: unknown }[] } | null)?.PreInvocation?.[0]?.command;
 	const path = typeof command === "string" ? SCRIPT_START.exec(command)?.[1] : undefined;
 	if (path === undefined) return undefined;
 	const orrery = path.replaceAll("'\\''", "'");
-	return isDeepStrictEqual(entry, agyHookEntry(orrery)) ? orrery : undefined;
+	return isDeepStrictEqual(entry, agyHookEntry(orrery)) || isDeepStrictEqual(entry, legacyAgyHookEntry(orrery)) ? orrery : undefined;
 }
 
 /**
@@ -137,8 +150,9 @@ const PLACE: Readonly<Record<AgyPart, { readonly get: (json: Json) => unknown; r
 /** What Orrery writes for `part`, for the Orrery command at `orrery`. */
 const entryOf = (part: AgyPart, orrery: string) => (part === "hooks" ? agyHookEntry(orrery) : part === "mcp" ? agyMcpEntry(orrery) : agyStatusEntry(orrery));
 
-/** Whether an entry there is Orrery's for `orrery` (an MCP server's own on/off switch aside). */
+/** Whether an entry there is Orrery's for `orrery` (an MCP server's own on/off switch and pre-0.14.0 hooks aside). */
 function isOurs(part: AgyPart, present: unknown, orrery: string): boolean {
+	if (part === "hooks") return isDeepStrictEqual(present, agyHookEntry(orrery)) || isDeepStrictEqual(present, legacyAgyHookEntry(orrery));
 	if (part === "mcp" && isObject(present) && "disabled" in present) {
 		const { disabled: _, ...rest } = present;
 		return isDeepStrictEqual(rest, agyMcpEntry(orrery));
@@ -233,14 +247,15 @@ export function agyWiring(root: string, env: NodeJS.ProcessEnv): Pick<ToolCheck,
 	const otherShape = !own && ENTRY_TAILS.cli.map((tail) => join(root, tail)).some((path) => sameCommand(target, path));
 	if (!own && !otherShape) return { wiring: "other", detail: `${safeText(hooks)} runs another Orrery: ${safeText(target)}`, now: `runs ${safeText(target)}` };
 	if (otherShape) return { wiring: "update available", detail: "Orrery's hooks run this Orrery's other install shape; setup moves them to this version's", now: `runs ${safeText(target)}` };
+	if (!isDeepStrictEqual(entry, agyHookEntry(target))) return { wiring: "update available", detail: "Orrery's hooks are from an older version; setup updates them so agy picks agents by folder", now: "older Orrery hooks" };
 	if (server === undefined) return { wiring: "missing", detail: `${safeText(mcp)} has no orrery server` };
 	return { wiring: "installed", detail: safeText(hooks) };
 }
 
 /**
  * What connecting Orrery to Antigravity does for the Orrery at `root`: each of the three entries it lacks added, and an
- * `orrery` hooks entry of another Orrery's (or this one's other shape) replaced; each file copied first. A hooks entry
- * that is not Orrery's at all is the person's: setup says so and leaves it.
+ * `orrery` hooks entry of another Orrery's (or this one's other shape, or an older Orrery hook format) replaced; each
+ * file copied first. A hooks entry that is not Orrery's at all is the person's: setup says so and leaves it.
  */
 export function agyInstallSteps(root: string, env: NodeJS.ProcessEnv): InstallStep[] {
 	const files = agyFiles(env);
@@ -254,7 +269,8 @@ export function agyInstallSteps(root: string, env: NodeJS.ProcessEnv): InstallSt
 		entry = undefined;
 	}
 	const target = entry === undefined ? undefined : agyHookTarget(entry);
-	if (entry === undefined || (target !== undefined && !sameCommand(target, orrery))) {
+	const outdated = target !== undefined && (!sameCommand(target, orrery) || !isDeepStrictEqual(entry, agyHookEntry(target)));
+	if (entry === undefined || outdated) {
 		steps.push({
 			kind: "edit",
 			path: files.hooks,

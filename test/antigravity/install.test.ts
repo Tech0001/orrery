@@ -35,21 +35,43 @@ describe("Orrery's hook lines for Antigravity", () => {
 	const run = (orrery: string, event: "pre-invocation" | "pre-tool-use" | "stop", env: NodeJS.ProcessEnv) =>
 		spawnSync("/bin/sh", ["-c", agyHookCommand(orrery, event)], { input: '{"conversationId":"x"}', env: { PATH: "/usr/bin:/bin", ...env }, encoding: "utf8" });
 
-	it("give the idle answer at once in a session no agent's, and when Orrery is gone; the guard nothing (allow)", () => {
+	it("give the idle answer when Orrery is gone; the guard nothing (allow)", () => {
 		const { orrery } = scratch();
-		expect(run(orrery, "pre-invocation", {}).stdout).toBe("{}");
-		expect(run(orrery, "stop", {}).stdout).toBe('{"decision":"stop"}');
 		const gone = join(dirname(orrery), "missing");
+		expect(run(gone, "pre-invocation", {}).stdout).toBe("{}");
+		expect(run(gone, "stop", {}).stdout).toBe('{"decision":"stop"}');
 		expect(run(gone, "pre-invocation", { ORRERY_AGENT: "Atlas" }).stdout).toBe("{}");
 		expect(run(gone, "pre-tool-use", { ORRERY_AGENT: "Atlas" })).toMatchObject({ status: 0, stdout: "" });
 	});
 
-	it("exec Orrery's command with agy-hook and the event, the guard in every session", () => {
+	it("exec Orrery's command with agy-hook and the event in every session (so folder-picked sessions work without ORRERY_AGENT)", () => {
 		const { orrery } = scratch();
 		writeFileSync(orrery, '#!/bin/sh\nprintf "%s %s" "$1" "$2"\n');
+		expect(run(orrery, "pre-invocation", {}).stdout).toBe("agy-hook pre-invocation");
 		expect(run(orrery, "pre-invocation", { ORRERY_AGENT: "Atlas" }).stdout).toBe("agy-hook pre-invocation");
 		expect(run(orrery, "pre-tool-use", {}).stdout).toBe("agy-hook pre-tool-use");
+		expect(run(orrery, "stop", {}).stdout).toBe("agy-hook stop");
 		expect(run(orrery, "stop", { ORRERY_AGENT: "Atlas" }).stdout).toBe("agy-hook stop");
+	});
+
+	it("upgrade pre-0.14.0 Orrery hooks cleanly instead of treating them as foreign", () => {
+		const s = scratch();
+		mkdirSync(dirname(s.files.hooks), { recursive: true });
+		mkdirSync(dirname(s.files.mcp), { recursive: true });
+		const legacy = {
+			PreInvocation: [{ type: "command", command: `o='${s.orrery}'; [ -x "$o" ] && [ -n "$ORRERY_AGENT" ] || { cat >/dev/null; printf '%s' '{}'; exit 0; }; exec "$o" agy-hook pre-invocation`, timeout: 30 }],
+			PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: `o='${s.orrery}'; [ -x "$o" ] || { cat >/dev/null; exit 0; }; exec "$o" agy-hook pre-tool-use`, timeout: 10 }] }],
+			Stop: [{ type: "command", command: `o='${s.orrery}'; [ -x "$o" ] && [ -n "$ORRERY_AGENT" ] || { cat >/dev/null; printf '%s' '{"decision":"stop"}'; exit 0; }; exec "$o" agy-hook stop`, timeout: 10 }],
+		};
+		writeFileSync(s.files.hooks, JSON.stringify({ orrery: legacy }));
+		writeFileSync(s.files.mcp, addAgyEntry("mcp", "", s.orrery).next);
+		expect(agyHookTarget(legacy)).toBe(s.orrery);
+		expect(agyWiring(s.root, s.env)).toMatchObject({ wiring: "update available" });
+		const steps = agyInstallSteps(s.root, s.env);
+		expect(steps.some((step) => "path" in step && step.path === s.files.hooks)).toBe(true);
+		const result = runInstall(steps, noRun);
+		expect(result.ok, result.output).toBe(true);
+		expect(agyWiring(s.root, s.env)).toMatchObject({ wiring: "installed" });
 	});
 
 	it("are known again from the entry, for any Orrery's path, and nothing else is", () => {

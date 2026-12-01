@@ -108,7 +108,7 @@ export async function dryRun(input: DryRunInput): Promise<DryRunResult> {
 	// Resolve the split model up front, so a misconfigured model fails now rather than once per long message.
 	const model: CompactorModel | undefined = input.split
 		? compactorModel(
-				input.models ?? createAgentModels({ credentials: new FileCredentialStore(input.config.credentialsPath), providers: input.config.providers, savedLoginsOnly: input.savedLoginsOnly }),
+				input.models ?? createAgentModels({ credentials: new FileCredentialStore(input.config.credentialsPath), providers: input.config.providers, savedLoginsOnly: input.savedLoginsOnly, dataDir: input.config.dataDir }),
 				input.summaryModel,
 				`import:${input.name}`,
 			)
