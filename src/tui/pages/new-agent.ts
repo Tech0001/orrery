@@ -12,7 +12,7 @@ import { storeRefusal } from "../../import/create-agent.ts";
 import { suggestName } from "../../import/name.ts";
 import { pickSummaryModel } from "../../agent/compactor-menu.ts";
 import { readOnlyConfigText } from "../../agent/config-edit.ts";
-import { type HarnessConfig, agentNameProblem, type AgentTool } from "../../agent/config.ts";
+import { type HarnessConfig, agentNameProblem, type AgentTool, type ModelChoice } from "../../agent/config.ts";
 import { TOOL_LABELS } from "../../agent/overview.ts";
 import { localIso } from "../../memory/index.ts";
 import type { App } from "../app.ts";
@@ -22,7 +22,20 @@ import { addFromRemote, emptyAgent, expandHome, pickedChoice, safeLines, wireAge
 /** The tools an imported chat continues in. */
 const CONTINUES_IN: readonly AgentTool[] = ["pi", "omp", "claude-code", "codex", "opencode", "grok", "antigravity"];
 
-const NOT_IMPORTED = "Not imported; nothing was written.";
+export const NOT_IMPORTED = "Not imported; nothing was written.";
+
+export interface FromChatOptions {
+	/** Pre-listed chats when the caller already scanned them (first run). */
+	readonly chats?: readonly Chat[];
+	/** Custom summary-model picker (first run uses this to save a login before picking). */
+	readonly pickSummary?: (name: string) => Promise<{ readonly choice: ModelChoice; readonly savedLoginsOnly: boolean } | undefined>;
+	/** Called right before importCommit (first run writes the bare config here so Esc writes nothing). */
+	readonly beforeCommit?: () => void;
+	/** Called right after importCommit succeeds, before wireAgent refreshes the TUI. */
+	readonly afterCommit?: () => void;
+	/** Called if importCommit throws after beforeCommit ran. */
+	readonly onCommitError?: () => void;
+}
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -49,8 +62,8 @@ export function shortReport(result: DryRunResult, chats: readonly Chat[]): strin
  * the dry run with a progress line, the short report, and on Enter the new agent, its memory committed and its build
  * started. Until Enter only the preview's own temporary folder is written, and it is always removed.
  */
-async function fromChat(app: App, config: HarnessConfig): Promise<string | undefined> {
-	const { chats } = app.deps.chats();
+export async function fromChat(app: App, config: HarnessConfig, options: FromChatOptions = {}): Promise<string | undefined> {
+	const chats = options.chats ?? app.deps.chats().chats;
 	if (chats.length === 0) return "No Claude Code or Codex chats were found.";
 	const picked = await app.host.open(new ChatListModal("Turn which chat into an agent?", chats, { home: homedir(), now: app.deps.now() }));
 	if (picked === undefined || picked.length === 0) return undefined;
@@ -73,12 +86,23 @@ async function fromChat(app: App, config: HarnessConfig): Promise<string | undef
 	const continues = await app.host.open(new SelectModal("It continues in:", CONTINUES_IN.map((id) => TOOL_LABELS[id])));
 	const tool = CONTINUES_IN.find((id) => TOOL_LABELS[id] === continues);
 	if (tool === undefined) return undefined;
-	const sources = await app.deps.sources(config);
-	const choice = pickedChoice(await pickSummaryModel(menuUI(app.host), sources, { heading: `${name}'s summaries`, thinking: "low", askThinking: true }));
-	if (choice instanceof Error) throw choice;
-	if (choice === undefined) return undefined;
-	const test = await app.deps.testChoice(sources, choice);
-	if (!test.ok) throw new Error(`Not added: ${test.reason}.`);
+	let choice: ModelChoice;
+	let savedLoginsOnly: boolean;
+	if (options.pickSummary !== undefined) {
+		const pickedSummary = await options.pickSummary(name);
+		if (pickedSummary === undefined) return undefined;
+		choice = pickedSummary.choice;
+		savedLoginsOnly = pickedSummary.savedLoginsOnly;
+	} else {
+		const sources = await app.deps.sources(config);
+		const pickedModel = pickedChoice(await pickSummaryModel(menuUI(app.host), sources, { heading: `${name}'s summaries`, thinking: "low", askThinking: true }));
+		if (pickedModel instanceof Error) throw pickedModel;
+		if (pickedModel === undefined) return undefined;
+		const test = await app.deps.testChoice(sources, pickedModel);
+		if (!test.ok) throw new Error(`Not added: ${test.reason}.`);
+		choice = pickedModel;
+		savedLoginsOnly = sources.savedLoginsOnly === true;
+	}
 	const folderText = await app.host.open(new InputModal("Its default folder (empty: none, it opens wherever you open it):", ""));
 	if (folderText === undefined) return undefined;
 	const folder = folderText === "" ? undefined : expandHome(folderText);
@@ -96,7 +120,7 @@ async function fromChat(app: App, config: HarnessConfig): Promise<string | undef
 				name,
 				names: [...taken, name],
 				summaryModel: choice,
-				savedLoginsOnly: sources.savedLoginsOnly === true,
+				savedLoginsOnly,
 				claudeFiles: picked.filter((chat) => chat.tool === "claude-code").map((chat) => chat.file),
 				codexFiles: picked.filter((chat) => chat.tool === "codex").map((chat) => chat.file),
 				notes: [],
@@ -127,7 +151,15 @@ async function fromChat(app: App, config: HarnessConfig): Promise<string | undef
 			if (answer !== "import") return NOT_IMPORTED;
 			break;
 		}
-		const made = app.deps.importCommit({ name, tool, ...(folder === undefined ? {} : { folder }), summary: choice, previewPath: result.previewPath, title: first.title });
+		options.beforeCommit?.();
+		let made: { readonly agentDir: string; readonly messages: number };
+		try {
+			made = app.deps.importCommit({ name, tool, ...(folder === undefined ? {} : { folder }), summary: choice, previewPath: result.previewPath, title: first.title });
+		} catch (error) {
+			options.onCommitError?.();
+			throw error;
+		}
+		options.afterCommit?.();
 		// Wired before the build starts (while it runs the agent does not open, so a launch plan offers no fix); the build
 		// starts however the wiring ends: a failed fix, an error, or the TUI quitting during its questions.
 		let setup: string | undefined;
