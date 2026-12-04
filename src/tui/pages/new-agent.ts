@@ -46,7 +46,7 @@ const day = (iso?: string) => (iso === undefined ? "?" : localIso(new Date(iso))
 export function shortReport(result: DryRunResult, chats: readonly Chat[]): string {
 	const s = result.summary;
 	const secrets = Object.entries(s.redactions).map(([kind, count]) => `${kind} ${count}`).join(", ");
-	const skipped = result.claude.skipped + result.codex.skipped;
+	const skipped = result.claude.skipped + result.codex.skipped + result.antigravity.skipped;
 	return [
 		`${s.messages} messages, ${day(s.first)} to ${day(s.last)}`,
 		`Chats: ${chats.map((chat) => chat.title).join("; ")}`,
@@ -64,7 +64,7 @@ export function shortReport(result: DryRunResult, chats: readonly Chat[]): strin
  */
 export async function fromChat(app: App, config: HarnessConfig, options: FromChatOptions = {}): Promise<string | undefined> {
 	const chats = options.chats ?? app.deps.chats().chats;
-	if (chats.length === 0) return "No Claude Code or Codex chats were found.";
+	if (chats.length === 0) return "No Claude Code, Codex or Antigravity chats were found.";
 	const picked = await app.host.open(new ChatListModal("Turn which chat into an agent?", chats, { home: homedir(), now: app.deps.now() }));
 	if (picked === undefined || picked.length === 0) return undefined;
 	const live = picked.filter((chat) => chat.inUse);
@@ -123,6 +123,7 @@ export async function fromChat(app: App, config: HarnessConfig, options: FromCha
 				savedLoginsOnly,
 				claudeFiles: picked.filter((chat) => chat.tool === "claude-code").map((chat) => chat.file),
 				codexFiles: picked.filter((chat) => chat.tool === "codex").map((chat) => chat.file),
+				antigravityFiles: picked.filter((chat) => chat.tool === "antigravity").map((chat) => chat.file),
 				notes: [],
 				pasteThreshold: 1200,
 				split: true,

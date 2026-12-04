@@ -7,6 +7,7 @@ import { createInterface } from "node:readline/promises";
 import type { Models } from "@earendil-works/pi-ai";
 import { acceptHostKey, scanHostKey } from "@earendil-works/pi-env";
 import { readUnconfirmed } from "../claude/transcript.ts";
+import { checkAntigravityFiles } from "../import/antigravity.ts";
 import { checkClaudeFiles, claudeProjectDir, claudeSessionFiles } from "../import/claude.ts";
 import { checkCodexFiles, findCodexSessions } from "../import/codex.ts";
 import { dryRun } from "../import/dry-run.ts";
@@ -166,6 +167,7 @@ export interface ImportOptions {
 	readonly claudeFiles?: readonly string[];
 	readonly codex?: string;
 	readonly codexFiles?: readonly string[];
+	readonly antigravityFiles?: readonly string[];
 	readonly notes: readonly string[];
 	readonly pasteThreshold: number;
 	readonly split: boolean;
@@ -176,6 +178,7 @@ export async function importDryRunCommand(config: HarnessConfig, agentName: stri
 	const agent = findAgent(config, agentName);
 	const namedClaude = checkClaudeFiles(options.claudeFiles ?? []);
 	const named = checkCodexFiles(options.codexFiles ?? []);
+	const namedAgy = checkAntigravityFiles(options.antigravityFiles ?? []);
 	const claudeDir = options.claude === "none" ? undefined : (options.claude ?? (agent.folder === undefined ? undefined : claudeProjectDir(agent.folder)));
 	const codexRoot = options.codex === "none" ? undefined : (options.codex ?? join(homedir(), ".codex", "sessions"));
 	const foundClaude = claudeDir === undefined ? [] : claudeSessionFiles(claudeDir);
@@ -188,6 +191,7 @@ export async function importDryRunCommand(config: HarnessConfig, agentName: stri
 		savedLoginsOnly: savedSummaryLoginsOnly(agent),
 		claudeFiles: [...foundClaude, ...namedClaude.filter((file) => !foundClaude.includes(file))],
 		codexFiles: [...found, ...named.filter((file) => !found.includes(file))],
+		antigravityFiles: namedAgy,
 		notes: options.notes,
 		pasteThreshold: options.pasteThreshold,
 		split: options.split,
@@ -195,13 +199,15 @@ export async function importDryRunCommand(config: HarnessConfig, agentName: stri
 		...(models === undefined ? {} : { models }),
 		progress: (line) => process.stderr.write(`${line}\n`),
 	});
-	const { claude, codex, usage } = result;
+	const { claude, codex, antigravity, usage } = result;
+	const agyLine = antigravity.files > 0 ? `Antigravity: ${antigravity.turns} turns from ${antigravity.files} conversations (${antigravity.skipped} unreadable lines skipped)\n` : "";
 	const splitLine = options.split
 		? `Split model: ${result.splitCalls} calls, ${usage.input} input + ${usage.cacheRead} cache-read + ${usage.output} output tokens\n`
 		: "Split model: skipped (--no-split; tagged pastes were still split)\n";
 	return (
 		`Claude: ${claude.turns} turns from ${claude.files} files (${claude.skipped} unreadable lines skipped)\n` +
 		`Codex: ${codex.turns} turns from ${codex.files} sessions (${codex.skipped} unreadable lines skipped)\n` +
+		agyLine +
 		result.omitted.map((line) => `${line}\n`).join("") +
 		`Notes: ${result.noteParts} parts from ${options.notes.length} files\n` +
 		splitLine +

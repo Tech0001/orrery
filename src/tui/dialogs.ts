@@ -272,7 +272,7 @@ export class ChatListModal extends Modal<readonly Chat[] | undefined> {
 		const rows = visible.slice(start, start + room).map((chat, k) => {
 			const at = start + k;
 			const where = chat.folder === undefined ? "?" : folderLabel(chat.folder, this.#home);
-			const tool = chat.tool === "codex" ? "Codex" : "Claude Code";
+			const tool = chat.tool === "codex" ? "Codex" : chat.tool === "antigravity" ? "Antigravity" : "Claude Code";
 			const line = fit(`${at === this.#cursor ? "› " : "  "}${this.#marked.has(chat.file) ? "[x]" : "[ ]"} ${chat.title}  ·  ${where}  ·  ${tool}  ·  ${ago(new Date(chat.lastActive).toISOString(), this.#now)}  ·  ${sizeText(chat.size)}${chat.inUse ? "  ·  in use" : ""}`, width);
 			return at === this.#cursor ? theme.inverse(line) : line;
 		});

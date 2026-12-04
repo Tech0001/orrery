@@ -78,10 +78,10 @@ it is not there already.
 orrery
 ```
 
-The first run asks where to keep memory, how to start your first agent (empty, or imported from an existing Claude Code
-or Codex chat when any are found), its folder and tool, and how to make summaries: a sign-in or an API key. For a local
-model server instead, add it to `~/.orrery/config.toml` first, as [Summaries](#summaries) shows, and add the agent with
-**N**.
+The first run asks where to keep memory, how to start your first agent (empty, or imported from an existing Claude Code,
+Codex or Antigravity chat when any are found), its folder and tool, and how to make summaries: a sign-in or an API key.
+For a local model server instead, add it to `~/.orrery/config.toml` first, as [Summaries](#summaries) shows, and add the
+agent with **N**.
 
 **3. Open your agent.** On the **Agents** page, select it and press **Enter**. If you started Orrery outside the
 agent's folder, it asks whether to open the agent here or there. Its tool starts; quit the tool to come back.
@@ -120,12 +120,12 @@ the agent, not a broad one like your home folder, or every session under it reco
 folder, the agent opens only through Orrery. Claude Code and Antigravity pick an agent by its folder once connected;
 Codex, OpenCode and Grok never pick an agent by its folder, and open agents only through Orrery; see [Coding tools](#coding-tools).
 
-**Importing chats.** **N**, then **From an existing chat**, lists your Claude Code and Codex chats, newest first,
+**Importing chats.** **N**, then **From an existing chat**, lists your Claude Code, Codex and Antigravity chats, newest first,
 and marks the ones written to in the last ten minutes as in use. Pick one, or mark several with Space and they are
 combined in time order. Orrery reads them, shows a short report, and creates the agent. Its memory builds in the
 background, the agents list shows the progress, and the agent opens once the build is done. An import is a
 snapshot: anything said in those chats later is not in the agent. From the command line, `orrery import` can also
-gather a whole project's Claude Code and Codex history; see `orrery help import`.
+gather a whole project's Claude Code and Codex history (plus `--agy-file` for Antigravity transcripts); see `orrery help import`.
 
 **Reading other agents.** An agent reads its own memory and nobody else's until you allow more. Press **C** on the
 Agents page and choose **Reads**: a checklist of your other agents, with "All agents, including ones added later"
