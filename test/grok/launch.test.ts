@@ -158,7 +158,11 @@ describe("grokResumeNotice", () => {
 
 describe("isGrokProcess", () => {
 	it("knows Grok's program names; its npm launcher is node", () => {
-		for (const name of ["grok", "grok-linux-x86_64", "grok-darwin-arm64", "grok-darwin-x86_64"]) expect(isGrokProcess(name), name).toBe(true);
-		for (const name of ["node", "groker", "grok-helper", "xgrok", "Grok", "grok-linux", ""]) expect(isGrokProcess(name), name).toBe(false);
+		for (const name of ["grok", "grok-linux-x86_64", "grok-darwin-arm64", "grok-darwin-x86_64", "grok-1.0.106-linux-x86_64", "grok-1.0.106-darwin-arm64", "grok-2.0.0-rc1-linux-x86_64"]) {
+			expect(isGrokProcess(name), name).toBe(true);
+		}
+		for (const name of ["node", "groker", "grok-helper", "xgrok", "Grok", "grok-linux", "grok-1.0.106", "grok-1.0.106-linux", ""]) {
+			expect(isGrokProcess(name), name).toBe(false);
+		}
 	});
 });

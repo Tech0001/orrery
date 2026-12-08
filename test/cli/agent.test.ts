@@ -160,7 +160,7 @@ describe("orrery agent", () => {
 	it("says how to pick another tool on the command line when the agent's is not on PATH", () => {
 		const s = scene();
 		rmSync(join(s.dir, "bin", "pi"));
-		const r = orrery(s.env, s.elsewhere, "agent", "Atlas");
+		const r = orrery({ ...s.env, PATH: join(s.dir, "bin") }, s.elsewhere, "agent", "Atlas");
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain('pi is not on PATH (looked for "pi"). Get it at https://pi.dev, or open Atlas in another tool: --tool for this session, orrery agent set Atlas --tool T for good.');
 	});
