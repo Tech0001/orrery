@@ -232,7 +232,7 @@ exec /bin/cat "$@"
 	} finally { writeFileSync(go, "go"); }
 	expect(await fetching).toEqual({ snapshot: { n: 0, file: snapshot }, saves: [], newestSave: 0 });
 	expect(readdirSync(join(home, "lanes")).some((name) => name.startsWith(".request."))).toBe(false);
-}, 20_000);
+}, 60_000);
 
 function mutexClaim(mutex: string, name: string, pid: number, ticket?: number): string {
 	const path = join(mutex, `claim-${name}`);

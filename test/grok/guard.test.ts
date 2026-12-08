@@ -1349,6 +1349,8 @@ describe("Grok's own commands in shell text: none but its read-only ones, and no
 		[`/usr/local/bin/grok --model grok-4 -r ${ID}`, "grok -r"],
 		[`cd repo && GROK_X=1 grok -p "go on" --continue`, "grok --continue"],
 		[`env FOO=1 grok-linux-x86_64 -r ${ID}`, "grok -r"],
+		[`env FOO=1 grok-1.0.106-linux-x86_64 -r ${ID}`, "grok -r"],
+		["grok-1.0.106-linux-x86_64 mcp disable orrery", "grok mcp disable"],
 		[`(grok -c) && echo done`, "grok -c"],
 		[`x=$(grok -p hi -c)`, "grok -c"],
 		[`grok -p "$(cat prompt.txt)" -r ${ID}`, "grok -r"],

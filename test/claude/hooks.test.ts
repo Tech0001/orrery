@@ -801,6 +801,8 @@ describe("under Grok, Orrery's Claude Code plugin stands down (spec 2026-10-29-g
 		expect(hostIsGrok(80, (pid) => named[pid], () => undefined)).toBe(false);
 		// Named otherwise, running Grok's program: Grok.
 		expect(hostIsGrok(30, () => ({ ppid: 1, name: "node-MainThread" }), () => "/opt/grok/grok")).toBe(true);
+		expect(hostIsGrok(30, () => ({ ppid: 1, name: "grok" }), () => "/home/u/.grok/downloads/grok-1.0.106-linux-x86_64")).toBe(true);
+		expect(hostIsGrok(30, () => ({ ppid: 1, name: "grok" }), () => "/home/u/.grok/downloads/grok-1.0.106-darwin-arm64")).toBe(true);
 	});
 
 	it.runIf(process.platform === "linux")("a real process through a link named grok is judged by the program it runs (Linux's /proc/<pid>/exe)", async () => {

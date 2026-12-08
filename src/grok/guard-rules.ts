@@ -34,12 +34,14 @@ import { ANSI_C, ansiC, blank, BRACE_ONE, BRACE_WORD, COMMAND_ENDS, ESCAPE_AT, E
 
 /** What a shell drops from a word: a quote, a backslash, a line continuation, an empty substitution, the $ of $"…". */
 const DROPS = "(?:\\\\\\n|[\\\\\"']|\\$\\(\\)|\\$(?=[\"'])|``)";
+/** Optional version segment in Grok's downloaded binary name (`grok-1.0.106-linux-x86_64`), disjoint from OS letters. */
+const GROK_VERSION = `(?:${DROPS}*-(?:${DROPS}*[0-9])+(?:${DROPS}*\\.(?:${DROPS}*[0-9])+)+)?`;
 /**
  * Grok's program as a word (src/grok/names.ts isGrokProcess's names), what a shell drops from it aside (gr""ok), its
  * name in group 1; also after "[", "!" or "\".
  */
 const GROK_RUN = new RegExp(
-	`(?:${PLUMBING_START}|[[!\\\\])(g${DROPS}*r${DROPS}*o${DROPS}*k(?:${DROPS}*-(?:${DROPS}*[a-z])+${DROPS}*-(?:${DROPS}*[a-z0-9_])+)?)(?=$|[\\s"';|&()<>\`{}$\\\\,\\]])`,
+	`(?:${PLUMBING_START}|[[!\\\\])(g${DROPS}*r${DROPS}*o${DROPS}*k(?:${GROK_VERSION}${DROPS}*-(?:${DROPS}*[a-z])+${DROPS}*-(?:${DROPS}*[a-z0-9_])+)?)(?=$|[\\s"';|&()<>\`{}$\\\\,\\]])`,
 	"g",
 );
 
