@@ -325,7 +325,8 @@ async function agentCommand(args: string[], values: Record<string, string | bool
 		const tool = required(values.tool as string | undefined, "--tool pi|omp|claude-code|codex|opencode|grok|antigravity");
 		const folder = fullPath(required(values.folder as string | undefined, "--folder DIR"));
 		const reads = values.reads === undefined ? undefined : parseReads(values.reads as string, known(), agent);
-		editConfigOnce(file, (text, dir) => addAgent(text, dir, { name: agent, folder, tool: tool as never, compactorModel: summary, compactorThinking: thinking as never, ...(reads === undefined ? {} : { reads }) }));
+		const guard = values.guard as string | undefined;
+		editConfigOnce(file, (text, dir) => addAgent(text, dir, { name: agent, folder, tool: tool as never, compactorModel: summary, compactorThinking: thinking as never, ...(reads === undefined ? {} : { reads }), ...(guard === undefined ? {} : { guard: guard as never }) }));
 		process.stdout.write(`Added agent ${agent}: ${folder}, ${(TOOL_LABELS as Record<string, string>)[tool] ?? tool}, summaries ${summary} (${thinking}).\n`);
 		return 0;
 	}
@@ -347,7 +348,8 @@ async function agentCommand(args: string[], values: Record<string, string | bool
 		if (values.jobs !== undefined) changes.push(["compactor_jobs", Number(values.jobs)]);
 		if (values["compact-at"] !== undefined) changes.push(["compact_at", Number(values["compact-at"])]);
 		if (values.reads !== undefined) changes.push(["reads", parseReads(values.reads as string, known(), agent)]);
-		if (changes.length === 0) throw new UsageError("agent set needs one of --launcher, --ori-model, --tool, --folder, --view-kb, --summary-kb, --jobs, --compact-at, --reads.");
+		if (values.guard !== undefined) changes.push(["guard", values.guard as string]);
+		if (changes.length === 0) throw new UsageError("agent set needs one of --launcher, --ori-model, --tool, --folder, --view-kb, --summary-kb, --jobs, --compact-at, --reads, --guard.");
 		editConfigOnce(file, (text, dir) => changes.reduce((acc, [key, value]) => setAgentKey(acc, dir, agent, key, value), text));
 		for (const [key, value] of changes) process.stdout.write(`Set agents.${agent}.${key} = ${typeof value === "string" || typeof value === "number" ? value : value.length === 0 ? "none" : value.includes("*") ? "all" : value.join(", ")}. It applies when ${agent} next opens.\n`);
 		return 0;
@@ -423,6 +425,7 @@ const OPTIONS = {
 	jobs: { type: "string" },
 	"compact-at": { type: "string" },
 	reads: { type: "string" },
+	guard: { type: "string" },
 	server: { type: "string" },
 	cloudflare: { type: "string" },
 	"token-file": { type: "string" },

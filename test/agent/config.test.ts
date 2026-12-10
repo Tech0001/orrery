@@ -330,4 +330,12 @@ reads = ["Vela"]
 		for (const tool of ['""', "3", '["pi"]']) expect(() => parseConfig(`[agents.A]\nfolder = "/w"\nmodel = "a/b"\ntool = ${tool}\n`, "/x"), tool).toThrow("agents.A.tool must be a non-empty string");
 		expect(() => parseConfig(`[agents.A]\nfolder = "/w"\n`, "/x")).toThrow("agents.A.compactor_model must be a non-empty string");
 	});
+
+	it("parses per-agent guard mode (default on, orrery-only, off) and refuses unknown values", () => {
+		expect(parseConfig(`[agents.A]\nfolder = "/w"\ncompactor_model = "a/b"\n`, "/x").agents.get("A")?.guard).toBe("on");
+		for (const mode of ["on", "orrery-only", "off"] as const) {
+			expect(parseConfig(`[agents.A]\nfolder = "/w"\ncompactor_model = "a/b"\nguard = "${mode}"\n`, "/x").agents.get("A")?.guard).toBe(mode);
+		}
+		expect(() => parseConfig(`[agents.A]\nfolder = "/w"\ncompactor_model = "a/b"\nguard = "loose"\n`, "/x")).toThrow("agents.A.guard must be one of on, orrery-only, off");
+	});
 });

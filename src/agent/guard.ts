@@ -139,23 +139,26 @@ export async function checkResolvedPath(
 ): Promise<string | undefined> {
 	const resolved = await env.absolutePath(toolPath(path), context);
 	if (!resolved.ok) return undefined; // The tool itself will fail on this path.
+	const agent = options.orreryOnly !== true;
 	const target = mode === "read" ? await readTarget(env, resolved.value, context) : resolved.value;
 	const real = await realPath(env, target, context);
 	const refused = `${real} is a sensitive file (keys, credentials or Orrery's private data).`;
 	// Which view files the path may be (GuardOptions.foreignViews): the session's own, as given and where it really is.
 	const views = viewRules(options, options.ownView === undefined ? [] : [options.ownView, await realPath(env, options.ownView, context)]);
-	if (sensitive(target, views.path(target)) || sensitive(real, views.path(real))) return refused;
+	if (sensitive(target, views.path(target), !agent) || sensitive(real, views.path(real), !agent)) return refused;
 	const lower = real.toLowerCase();
 	for (const credential of options.credentials ?? []) if (within(lower, (await realPath(env, credential, context)).toLowerCase())) return refused;
 	// The built-in home secrets (~/.npmrc, ~/.azure and the like): where they are, as written, and where they really are.
-	const protect = protection(options.protect, options.home ?? homedir());
-	if (secretPath(target, protect) || secretPath(real, protect)) return refused;
-	const secrets = await Promise.all(protect.secrets.map((secret) => realPath(env, secret, context)));
-	if (secrets.some((secret) => within(lower, secret.toLowerCase()))) return refused;
-	// [guard] protect ("~" is options.home, by default the OS's): inside a path entry, where it is or where it really is,
-	// or with a part a name entry names.
-	for (const entry of protect.paths) if (within(foldName(real), foldName(await realPath(env, entry.path, context)))) return PROTECTED_FILE(real);
-	if (pathProtected(target, protect) !== undefined || pathProtected(real, protect) !== undefined) return PROTECTED_FILE(real);
+	if (agent) {
+		const protect = protection(options.protect, options.home ?? homedir());
+		if (secretPath(target, protect) || secretPath(real, protect)) return refused;
+		const secrets = await Promise.all(protect.secrets.map((secret) => realPath(env, secret, context)));
+		if (secrets.some((secret) => within(lower, secret.toLowerCase()))) return refused;
+		// [guard] protect ("~" is options.home, by default the OS's): inside a path entry, where it is or where it really is,
+		// or with a part a name entry names.
+		for (const entry of protect.paths) if (within(foldName(real), foldName(await realPath(env, entry.path, context)))) return PROTECTED_FILE(real);
+		if (pathProtected(target, protect) !== undefined || pathProtected(real, protect) !== undefined) return PROTECTED_FILE(real);
+	}
 	// Another agent's view file, as given and where it really is.
 	for (const view of options.foreignViews) {
 		if (within(lower, view.toLowerCase()) || within(lower, (await realPath(env, view, context)).toLowerCase())) return `${real} is another agent's memory view.`;
@@ -169,9 +172,11 @@ export async function checkResolvedPath(
 		if (config.some((file) => lower === posix.normalize(file).toLowerCase())) return CONFIG_READ_ONLY(real);
 		// So is Orrery's installed program (app/).
 		if (orreryAppNamed(target) || orreryAppNamed(real) || (data !== undefined && within(lower, posix.join(data, "app").toLowerCase()))) return APP_READ_ONLY(real);
-		// OpenCode's config and code (guard-rules.ts openCodeLoads), where the tool writes and where that really is.
-		const openCode = options.openCode ?? openCodeRule(process.env, options.home ?? homedir());
-		if (openCodeLoads(target, openCode) || openCodeLoads(real, openCode)) return OPENCODE_READ_ONLY(real);
+		if (agent) {
+			// OpenCode's config and code (guard-rules.ts openCodeLoads), where the tool writes and where that really is.
+			const openCode = options.openCode ?? openCodeRule(process.env, options.home ?? homedir());
+			if (openCodeLoads(target, openCode) || openCodeLoads(real, openCode)) return OPENCODE_READ_ONLY(real);
+		}
 		// Grok's folder but its open parts (grok/guard-rules.ts grokRule), where the tool writes and where that really is: its
 		// folders and entries as this machine's links lead them (guard-paths.ts grokOf, a dangling link followed as
 		// realTarget follows it, a link that leads nowhere found by its kind), and as the tools' file system's do (every
@@ -191,15 +196,17 @@ export async function checkResolvedPath(
 		const linkedIn = (folder: string) => (listed[folders.indexOf(folder)] ?? []).filter((name) => reachedAt(posix.join(folder, name)) !== posix.join(reachedAt(folder), name));
 		const realGrok = grokRule(process.env, home, reachedAt, linkedIn);
 		if ([grokOf(options, home), realGrok].some((rule) => grokLoads(target, rule) || grokLoads(real, rule))) return GROK_READ_ONLY(real);
-		// A skill OpenCode loads: not with front matter it may run as code (guard-rules.ts), an edit judged on the file it
-		// would leave, read where the tool runs.
-		if (openCodeSkillPath(target) || openCodeSkillPath(real)) {
-			const now = await env.readTextFile(real, context);
-			const skill = openCodeSkillRefusal(target, real, written, now.ok ? now.value : undefined);
-			if (skill !== undefined) return skill;
+		if (agent) {
+			// A skill OpenCode loads: not with front matter it may run as code (guard-rules.ts), an edit judged on the file it
+			// would leave, read where the tool runs.
+			if (openCodeSkillPath(target) || openCodeSkillPath(real)) {
+				const now = await env.readTextFile(real, context);
+				const skill = openCodeSkillRefusal(target, real, written, now.ok ? now.value : undefined);
+				if (skill !== undefined) return skill;
+			}
+			const roots = await Promise.all([options.folder, ...options.allowedRoots].map((root) => realPath(env, root, context)));
+			if (!roots.some((root) => within(real, root))) return `${real} is outside this agent's folder and allowed roots.`;
 		}
-		const roots = await Promise.all([options.folder, ...options.allowedRoots].map((root) => realPath(env, root, context)));
-		if (!roots.some((root) => within(real, root))) return `${real} is outside this agent's folder and allowed roots.`;
 		// Claude Code's, Codex's and Grok's session records (guard-rules.ts transcriptRule), where the tool writes and where
 		// that really is; the folders as given and where they really are (a ~/.claude that is a link).
 		const records = options.transcripts ?? transcriptRule(grokFolders, process.env, options.home ?? homedir());

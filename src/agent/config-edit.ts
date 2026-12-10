@@ -10,6 +10,7 @@ import { accessSync, type BigIntStats, closeSync, constants, existsSync, fchmodS
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parse } from "smol-toml";
 import {
+	type AgentGuardMode,
 	type AgentLauncher,
 	type AgentTool,
 	agentNameProblem,
@@ -27,7 +28,7 @@ import {
 } from "./config.ts";
 
 /** The agent keys the TUI and `orrery agent set` may change. */
-export const EDITABLE_KEYS = ["remote", "launcher", "ori_model", "tool", "folder", "view_bytes", "compactor_context_bytes", "compactor_jobs", "compact_at", "compactor_model", "compactor_thinking", "reads"] as const;
+export const EDITABLE_KEYS = ["remote", "launcher", "ori_model", "tool", "folder", "view_bytes", "compactor_context_bytes", "compactor_jobs", "compact_at", "compactor_model", "compactor_thinking", "reads", "guard"] as const;
 export type EditableKey = (typeof EDITABLE_KEYS)[number];
 export type ConfigValue = string | number | readonly string[];
 
@@ -46,6 +47,7 @@ export interface NewAgent {
 	readonly compactorJobs?: number;
 	readonly compactAt?: number;
 	readonly reads?: readonly string[];
+	readonly guard?: AgentGuardMode;
 }
 
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
@@ -184,7 +186,10 @@ export function setAgentKey(text: string, configDir: string, agent: string, key:
 	if (start === -1) throw new ConfigError(`No agent named ${agent} in the config.`);
 	let end = start + 1;
 	while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
-	const clear = (value === "" && (key === "launcher" || key === "ori_model" || key === "remote" || key === "folder")) || (key === "reads" && Array.isArray(value) && value.length === 0);
+	const clear =
+		(value === "" && (key === "launcher" || key === "ori_model" || key === "remote" || key === "folder")) ||
+		(key === "reads" && Array.isArray(value) && value.length === 0) ||
+		(key === "guard" && value === "on");
 	const written = tomlValue(value);
 	const keyLine = new RegExp(`^(\\s*)${key}(\\s*=\\s*)(.*)$`);
 	const change = (before: Table | undefined) => {
@@ -233,6 +238,7 @@ export function addAgent(text: string, configDir: string, agent: NewAgent): stri
 		...(agent.compactorJobs === undefined ? {} : { compactor_jobs: agent.compactorJobs }),
 		...(agent.compactAt === undefined ? {} : { compact_at: agent.compactAt }),
 		...(agent.reads === undefined || agent.reads.length === 0 ? {} : { reads: agent.reads }),
+		...(agent.guard === undefined || agent.guard === "on" ? {} : { guard: agent.guard }),
 	};
 	const block = [`[agents.${agent.name}]`, ...Object.entries(table).map(([key, value]) => `${key} = ${tomlValue(value)}`)].join(eol);
 	const sep = text === "" ? "" : text.endsWith("\n") ? eol : eol + eol;

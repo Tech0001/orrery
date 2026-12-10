@@ -1084,7 +1084,9 @@ function orreryJudge(options: PathGuardOptions, rules: PathRules): Judge {
 			return `${toolName} on ${target} would search another agent's memory view; search a narrower folder.`;
 		}
 		const rest = checkToolCall({ name: toolName, arguments: { ...input, path: target } }, { ...roots, judgeShellRead }, views, shellNamed, protect);
-		return rest ?? (writes && transcriptPath(resolved, transcripts) ? TRANSCRIPT_READ_ONLY_PLAIN(raw) : undefined);
+		const verdict = rest ?? (writes && transcriptPath(resolved, transcripts) ? TRANSCRIPT_READ_ONLY_PLAIN(raw) : undefined);
+		if (verdict === undefined && writes && options.notes !== undefined) noteWrite(options.notes, target);
+		return verdict;
 	};
 }
 
@@ -1111,7 +1113,7 @@ export function folderRules(options: PathGuardOptions): { readonly openCode: Ope
 function pathRules(options: PathGuardOptions): PathRules {
 	const agent = options.orreryOnly !== true;
 	const home = options.home ?? homedir();
-	const views = agent ? viewsOf(options, home) : viewRules({ ...options, home }, []);
+	const views = viewsOf(options, home);
 	// [guard] protect: its path entries from this home, and where they really are.
 	const protect = agent ? protection(options.protect, home, realTarget) : protection([], home);
 	// The config file in use, as given and where it really is: named in no command, written by no tool.
@@ -1300,7 +1302,7 @@ export function guardOmpToolCall(toolName: string, input: Readonly<Record<string
 	// Names in a search path or an ast_edit target are read like a command's words, "~/" from the guard's home included
 	// (named); an edit's text is read as a command's (inText).
 	const home = omp.home ?? homedir();
-	const rules = only ? viewRules({ ...omp, home }, []) : viewsOf(omp, home);
+	const rules = viewsOf(omp, home);
 	const named = rules.tool;
 	const inText = rules.command;
 	const protect = only ? protection([], home) : protection(omp.protect, home, realTarget);

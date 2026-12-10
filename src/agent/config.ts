@@ -19,6 +19,16 @@ export const AGENT_TOOLS = ["pi", "claude-code", "codex", "omp", "opencode", "gr
 export type AgentLauncher = "direct" | "ori";
 export type AgentTool = (typeof AGENT_TOOLS)[number];
 
+/** The agent guard's mode (the `guard` key): full guard ("on"), Orrery's own files only ("orrery-only"), or disabled ("off"). */
+export const AGENT_GUARD_MODES = ["on", "orrery-only", "off"] as const;
+export type AgentGuardMode = (typeof AGENT_GUARD_MODES)[number];
+
+/** Whether `mode` is one of AGENT_GUARD_MODES. */
+export const knownGuardMode = (mode: string): mode is AgentGuardMode => (AGENT_GUARD_MODES as readonly string[]).includes(mode);
+
+/** What a config that sets an unknown guard mode is refused with. */
+export const guardModeProblem = (where: string): string => `${where}.guard must be one of ${AGENT_GUARD_MODES.join(", ")}`;
+
 /** Whether `tool` is one this version launches (AGENT_TOOLS). */
 export const knownTool = (tool: string): tool is AgentTool => (AGENT_TOOLS as readonly string[]).includes(tool);
 
@@ -99,6 +109,8 @@ export interface AgentConfig {
 	readonly compactAt: number;
 	readonly memory: MemoryConfig;
 	readonly reads: readonly string[];
+	/** Absent in older callers means "on". Parsed configs always supply the default. */
+	readonly guard?: AgentGuardMode;
 	/** The remote holding this agent's memory; absent = this machine only. */
 	readonly remote?: string;
 }
@@ -466,6 +478,8 @@ export function parseConfig(text: string, configDir: string): HarnessConfig {
 		}
 		const reads = t.reads ?? [];
 		if (!Array.isArray(reads) || reads.some((r) => typeof r !== "string")) throw new ConfigError(`${where}.reads must be an array of agent names or ["*"]`);
+		const guardRaw = str(t, "guard", where, "on");
+		if (!knownGuardMode(guardRaw)) throw new ConfigError(guardModeProblem(where));
 		const contextBytes = t.compactor_context_bytes === undefined ? undefined : int(t, "compactor_context_bytes", where);
 		if (contextBytes !== undefined && contextBytes < 2000) throw new ConfigError(`${where}.compactor_context_bytes must be at least 2000`);
 		const remote = optStr(t, "remote", where);
@@ -492,6 +506,7 @@ export function parseConfig(text: string, configDir: string): HarnessConfig {
 			compactAt,
 			memory: memoryOverrides(t, where),
 			reads: reads as string[],
+			guard: guardRaw,
 			...(remote === undefined ? {} : { remote }),
 		});
 	}

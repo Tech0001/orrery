@@ -13,7 +13,7 @@ import { MemoryStore, MemoryView, type UsageRow } from "../memory/index.ts";
 import { backupFinder } from "./backup.ts";
 import { type BuildState, buildRunning, readBuild } from "./build.ts";
 import { COMPACTOR_MODEL_KEY, storedChoice } from "./choices.ts";
-import { type HarnessConfig, type AgentConfig, type AgentLauncher, type AgentTool, type ModelChoice, THINKING_LEVELS, type ThinkingLevel } from "./config.ts";
+import { type AgentConfig, type AgentGuardMode, type AgentLauncher, type AgentTool, type HarnessConfig, type ModelChoice, THINKING_LEVELS, type ThinkingLevel } from "./config.ts";
 import { holderFresh, holderHost, readHolder } from "./handover.ts";
 import { instructionsFacts, type InstructionsState } from "./instructions.ts";
 import { processAlive } from "./process.ts";
@@ -60,6 +60,8 @@ export interface AgentRow {
 	readonly summaryModel: { readonly ref: string; readonly thinking: ThinkingLevel | "?"; readonly source: "config" | "chat" };
 	readonly lastMessageAt?: string;
 	readonly reads: readonly string[];
+	/** Per-agent guard mode ("on", "orrery-only", or "off"); absent means "on". */
+	readonly guard?: AgentGuardMode;
 	/** Why the agent's files could not be read; its counts are then zeros and its summaries "stopped". */
 	readonly unreadable?: string;
 	/** The day (YYYY-MM-DD) of the agent's newest backup under `<data_dir>/backups/`, when it has one. */
@@ -231,7 +233,7 @@ const unknownToolOf = (agent: AgentConfig) => (agent.unknownTool === undefined ?
 function unreadableRow(agent: AgentConfig, error: unknown): AgentRow {
 	return {
 		name: agent.name, launcher: agent.launcher ?? "direct", ...(agent.oriModel === undefined ? {} : { oriModel: agent.oriModel }), tool: agent.tool ?? "pi", toolSet: agent.tool !== undefined, ...unknownToolOf(agent), state: "closed", ...(agent.folder === undefined ? {} : { folder: agent.folder }), dataDir: agent.dir,
-		summaryContextBytes: agent.compactor.contextBytes ?? COMPACTION_VIEW_BYTES, summaryJobs: agent.compactor.jobs, compactAt: agent.compactAt, reads: agent.reads, instructions: instructionsFacts(agent.dir).state,
+		summaryContextBytes: agent.compactor.contextBytes ?? COMPACTION_VIEW_BYTES, summaryJobs: agent.compactor.jobs, compactAt: agent.compactAt, reads: agent.reads, guard: agent.guard ?? "on", instructions: instructionsFacts(agent.dir).state,
 		...unreadableFields(agent, shown(errorText(error))),
 	};
 }
@@ -267,6 +269,7 @@ function agentRow(agent: AgentConfig, now: number, cache: OverviewCache, alive: 
 		summaryJobs: agent.compactor.jobs,
 		compactAt: agent.compactAt,
 		reads: agent.reads,
+		guard: agent.guard ?? "on",
 		instructions: instructions.state,
 		// Only an open session's status counts: a closed one starts afresh. A status from before the field existed says nothing.
 		...(state !== "closed" && instructions.at !== undefined && status?.instructionsAt !== undefined && instructions.at > status.instructionsAt ? { instructionsNewer: true as const } : {}),

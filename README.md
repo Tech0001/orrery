@@ -400,6 +400,20 @@ tool call until the config is fixed, as Claude Code does for any config it canno
 an agent's or not). A `[guard] protect` that lists nothing, as a new config has it, counts as no entries even when the
 TOML is broken elsewhere.
 
+**Relaxing or turning off the guard for one agent.** Every agent starts with the full guard (`guard = "on"`). If one
+agent needs freer file or shell access, set `guard` on that agent in the TUI (**C** → **Guard**), on the command line
+(`orrery agent set Atlas --guard orrery-only`, `--guard off`, or `--guard on` to restore the default; `orrery agent add`
+takes `--guard` too), or in `config.toml` under `[agents.<Name>]`:
+
+- `on` (default): full guard (credentials, secret files, `[guard] protect`, folder write bounds, and Orrery's own data).
+- `orrery-only`: drops workspace write bounds, secret-file checks, `[guard] protect`, and tool-login checks so the agent
+  can read and edit freely like a plain CLI, while still protecting Orrery's own home, logins, config, program, hooks,
+  and other agents' memory views.
+- `off`: disables Orrery's tool-call guard for that agent; only the underlying tool's own permission prompts apply.
+
+A change takes effect when the agent next opens. Setting `guard` does not change `reads` (cross-agent access through the
+memory tools).
+
 **Agents can't change memory or settings from their shell.** Inside an agent's session, the `orrery` command runs
 only:
 

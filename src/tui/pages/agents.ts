@@ -13,7 +13,7 @@ import { localIso } from "../../memory/index.ts";
 import type { UsageRow } from "../../memory/types.ts";
 import type { App, Page } from "../app.ts";
 import { type Column, compactCount, fit, renderTable } from "../table.ts";
-import { archiveAgentAction, browseAgent, chooseSummaryModel, editInstructions, editAgent, launchAgent, readsText, renameAgentAction } from "./agent-actions.ts";
+import { archiveAgentAction, browseAgent, chooseSummaryModel, editAgent, editInstructions, guardText, launchAgent, readsText, renameAgentAction } from "./agent-actions.ts";
 import { newAgent } from "./new-agent.ts";
 
 /**
@@ -218,6 +218,7 @@ function detailLines(app: App, row: AgentRow, width: number): string[] {
 		...field("Summary model", `${row.summaryModel.ref} ${row.summaryModel.thinking} (${row.summaryModel.source === "chat" ? "chosen in chat" : "from the config"})`),
 		...field("Reads", reads),
 		...(readByLine === undefined ? [] : field("Read by", readByLine)),
+		...field("Guard", guardText(row.guard)),
 		...field("Last message", row.lastMessageAt === undefined ? "—" : `${ago(row.lastMessageAt, app.deps.now())} ago`),
 		...field("Last backup", backup.text).map((line) => (backup.stale ? theme.yellow(line) : line)),
 		...field("Tokens, 7 days", usage ?? "—"),

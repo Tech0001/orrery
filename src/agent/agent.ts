@@ -224,16 +224,20 @@ export class Agent {
 			const registry = createRegistry();
 			registry.install(CodingTools);
 			registry.install(memoryExtension({ view, instructions: () => instructions }));
-			registry.install(
-				guardExtension({
-					folder,
-					allowedRoots: allowedRootsFor(config, folder),
-					credentials: [options.config.credentialsPath, ...openCodeCredentials()],
-					orreryData: options.config.dataDir,
-					protect: options.config.guard.protect,
-					...agentViews(options.config, config),
-				}),
-			);
+			if (config.guard !== "off") {
+				const orreryOnly = config.guard === "orrery-only";
+				registry.install(
+					guardExtension({
+						folder,
+						allowedRoots: orreryOnly ? [] : allowedRootsFor(config, folder),
+						credentials: orreryOnly ? [options.config.credentialsPath] : [options.config.credentialsPath, ...openCodeCredentials()],
+						orreryData: options.config.dataDir,
+						protect: orreryOnly ? [] : options.config.guard.protect,
+						...(orreryOnly ? { orreryOnly: true } : {}),
+						...agentViews(options.config, config),
+					}),
+				);
+			}
 			const storage = await openNodeSqliteStorage(join(config.dir, "session.sqlite"));
 			const harness = await Harness.open(
 				storage,

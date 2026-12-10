@@ -285,17 +285,18 @@ export function agentGuardOptions(config: HarnessConfig, env: NodeJS.ProcessEnv,
  * agent's view another's (the session reads no agent's memory), and the Orrery home the environment names, for its
  * program (namedHome). One guard call (GuardCall).
  */
-export function plainGuardOptions(config: HarnessConfig, env: NodeJS.ProcessEnv, home: string, folder: string, cwd: string, configFile?: string): ClaudeGuardOptions {
+export function plainGuardOptions(config: HarnessConfig, env: NodeJS.ProcessEnv, home: string, folder: string, cwd: string, configFile?: string, agent?: AgentConfig): ClaudeGuardOptions {
 	return {
 		call: new GuardCall(),
 		orreryOnly: true,
 		folder,
 		allowedRoots: [],
+		...(agent === undefined ? {} : { notes: agent.dir }),
 		cwd,
 		credentials: [config.credentialsPath],
 		orreryData: config.dataDir,
 		home,
-		...agentViews(config),
+		...agentViews(config, agent),
 		...(configFile === undefined ? {} : { configFile }),
 		...namedHome({ ...env, HOME: home }),
 	};
