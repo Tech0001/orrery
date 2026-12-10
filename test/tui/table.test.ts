@@ -38,6 +38,15 @@ describe("tables", () => {
 		expect(lines).toHaveLength(6);
 		expect(lines.at(-1)?.startsWith("› r15")).toBe(true);
 	});
+
+	it("shrinks kept columns gracefully when narrower than their nominal widths", () => {
+		const cols = [{ title: "Login", width: 26 }, { title: "State", width: 15 }];
+		const lines = renderTable(cols, [["openai-codex", "signed in"]], 30, { selected: 0, height: 4, theme: PLAIN });
+		expect(lines.every((l) => visibleWidth(l) === 30)).toBe(true);
+		expect(lines[0]).toContain("Login");
+		expect(lines[0]).toContain("State");
+		expect(lines[1]).toContain("signed in");
+	});
 });
 
 

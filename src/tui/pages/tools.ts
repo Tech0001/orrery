@@ -13,8 +13,8 @@ import { type Column, renderTable } from "../table.ts";
 
 const COLUMNS: readonly Column[] = [
 	{ title: "Tool", width: 12 },
-	{ title: "Found", width: 26, grow: true, truncate: "middle" },
-	{ title: "Version", width: 10 },
+	{ title: "Found", width: 26, grow: true, drop: 2, truncate: "middle" },
+	{ title: "Version", width: 10, drop: 3 },
 	{ title: "Orrery", width: 17 },
 	{ title: "Detail", width: 30, drop: 1, truncate: "middle" },
 ];

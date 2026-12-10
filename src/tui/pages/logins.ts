@@ -16,7 +16,7 @@ import { type Column, fit, renderTable } from "../table.ts";
 const COLUMNS: readonly Column[] = [
 	{ title: "Login", width: 26 },
 	{ title: "State", width: 15 },
-	{ title: "Used by", width: 24, grow: true },
+	{ title: "Used by", width: 24, grow: true, drop: 2 },
 	{ title: "Note", width: 30, drop: 1 },
 ];
 

@@ -23,7 +23,7 @@ import type { CompactorTarget } from "../agent/summary-text.ts";
 import type { InstallStep, ToolCheck } from "../agent/tools.ts";
 import type { LaneEntry } from "../remote/types.ts";
 import { LOGO_WIDTH, orreryLogo } from "./art.ts";
-import { ModalHost } from "./dialogs.ts";
+import { hardWrap, ModalHost } from "./dialogs.ts";
 import { fit } from "./table.ts";
 import type { Theme } from "./theme.ts";
 
@@ -122,7 +122,7 @@ export interface Page {
 	key(app: App, data: string): boolean;
 }
 
-const MIN_WIDTH = 60;
+const MIN_WIDTH = 30;
 const MIN_ROWS = 12;
 /** From this many rows the header is the logo with the name and tabs beside it; below, one line. */
 const LOGO_ROWS = 18;
@@ -318,7 +318,10 @@ export class App implements Component {
 
 	render(width: number): string[] {
 		const height = this.deps.rows();
-		if (width < MIN_WIDTH || height < MIN_ROWS) return [fit("Orrery needs a window at least 60 columns wide and 12 rows tall.", width).trimEnd()];
+		if (width < MIN_WIDTH || height < MIN_ROWS) {
+			const msg = `Orrery needs a window at least ${MIN_WIDTH} columns wide and ${MIN_ROWS} rows tall.`;
+			return width >= msg.length ? [msg] : hardWrap(msg, Math.max(1, width)).map((line) => line.trimEnd());
+		}
 		const { theme } = this.deps;
 		const header = this.#header(width, height);
 		const bodyHeight = height - header.length - 2;
@@ -359,8 +362,24 @@ export class App implements Component {
 		if (height < LOGO_ROWS || left + Math.max(...beside.map((line) => visibleWidth(line))) > width) {
 			// One line: the warning follows the tabs when it fits whole, else it is left out.
 			const line = `${theme.bold(" Orrery ")}  ${tabs}`;
-			const warning = attentionText(this.agents, width - visibleWidth(line) - 1, false);
-			return [fit(warning === "" ? line : `${line} ${theme.red(warning)}`, width)];
+			if (visibleWidth(line) <= width) {
+				const warning = attentionText(this.agents, width - visibleWidth(line) - 1, false);
+				return [fit(warning === "" ? line : `${line} ${theme.red(warning)}`, width)];
+			}
+			// Narrow terminal (e.g. phone portrait): name + warning on line 1, compact tabs on line 2.
+			const head = `${theme.bold("Orrery")}${version === "" ? "" : ` ${theme.dim(`v${version}`)}`}`;
+			const warning = attentionText(this.agents, width - visibleWidth(head) - 1, false);
+			const top = fit(warning === "" ? head : `${head} ${theme.red(warning)}`, width);
+			const compact = (label: (p: Page) => string) =>
+				this.pages
+					.map((p, i) => {
+						const text = `${i + 1} ${label(p)}`;
+						return i === this.#page ? theme.inverse(text) : text;
+					})
+					.join(" ");
+			let bar = compact((p) => p.title);
+			if (visibleWidth(bar) > width) bar = compact((p) => p.title.slice(0, 3));
+			return [top, fit(bar, width)];
 		}
 		const warning = attentionText(this.agents, width - left - visibleWidth(beside[0]) - 2, true);
 		if (warning !== "") beside[0] = `${beside[0]}  ${theme.red(warning)}`;
