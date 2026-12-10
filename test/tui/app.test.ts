@@ -155,9 +155,34 @@ describe("the App and the Agents page", () => {
 		expect(text).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
 	});
 
-	it("asks for a bigger window below 60 × 12, and shows a broken config without crashing", () => {
+	it("asks for a bigger window below 30 × 12, renders cleanly on narrow phone widths (30–59 cols), and shows a broken config without crashing", () => {
 		const small = makeApp(fakeDeps({ rows: () => 10 }), [agentsPage]);
-		expect(small.render(80)).toEqual(["Orrery needs a window at least 60 columns wide and 12 rows tall."]);
+		expect(small.render(80)).toEqual(["Orrery needs a window at least 30 columns wide and 12 rows tall."]);
+		const tooNarrow = makeApp(fakeDeps({ rows: () => 24 }), [agentsPage]);
+		const narrowMsg = tooNarrow.render(24);
+		expect(narrowMsg.join(" ")).toContain("30 columns wide");
+		expect(narrowMsg.every((line) => visibleWidth(line) <= 24)).toBe(true);
+		const phone = makeApp(
+			fakeDeps({ rows: () => 30 }, [row({ name: "Alpha", state: "open", messages: 42 }), row({ name: "Cedarn", state: "closed", messages: 7 })]),
+			[agentsPage, { ...agentsPage, id: "logins", title: "Logins" }, { ...agentsPage, id: "usage", title: "Usage" }, { ...agentsPage, id: "tools", title: "Tools" }],
+		);
+		for (const width of [30, 34, 40, 48, 52]) {
+			const lines = phone.render(width);
+			expect(lines.length).toBe(30);
+			expect(lines.every((line) => visibleWidth(line) <= width), `width ${width}`).toBe(true);
+			expect(lines.join("\n"), `width ${width}`).toContain("Alpha");
+			expect(lines.join("\n"), `width ${width}`).toContain("Cedarn");
+		}
+		// At 40 cols (typical phone portrait), all 4 tabs and Agent/Tool/State/Msgs columns are visible.
+		const at40 = phone.render(40);
+		expect(at40[1]).toContain("1 Agents 2 Logins 3 Usage 4 Tools");
+		expect(at40[2]).toContain("Agent");
+		expect(at40[2]).toContain("State");
+		// Agent details page also fits cleanly on a 36-col phone.
+		keys(phone, "i");
+		const details36 = phone.render(36);
+		expect(details36.every((line) => visibleWidth(line) <= 36)).toBe(true);
+		expect(details36.join("\n")).toContain("Alpha");
 		const broken = makeApp(fakeDeps({ loadConfig: () => { throw new Error("config is not valid TOML: line 3"); } }), [agentsPage]);
 		const text = screen(broken);
 		expect(text).toContain("config is not valid TOML: line 3");

@@ -12,12 +12,12 @@ export const USAGE_SPANS = [1, 7, 14, 30, 90] as const;
 
 const COLUMNS: readonly Column[] = [
 	{ title: "Agent", width: 12 },
-	{ title: "Day", width: 10 },
-	{ title: "Chat in", width: 8, align: "right" },
+	{ title: "Day", width: 10, drop: 10 },
+	{ title: "Chat in", width: 8, align: "right", drop: 9 },
 	{ title: "cache-read", width: 10, align: "right", drop: 3 },
 	{ title: "share", width: 6, align: "right", drop: 1 },
 	{ title: "out", width: 8, align: "right", drop: 6 },
-	{ title: "Summaries in", width: 12, align: "right" },
+	{ title: "Summaries in", width: 12, align: "right", drop: 8 },
 	{ title: "cache-read", width: 10, align: "right", drop: 4 },
 	{ title: "share", width: 6, align: "right", drop: 2 },
 	{ title: "out", width: 8, align: "right", grow: true, drop: 7 },

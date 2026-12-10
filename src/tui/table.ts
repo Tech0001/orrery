@@ -74,10 +74,23 @@ export function renderTable(
 ): string[] {
 	const kept = fitColumns(columns, width);
 	const widths = kept.map((i) => columns[i].width);
-	const spare = width - GUTTER - widths.reduce((a, b) => a + b, 0) - GAP * (kept.length - 1);
+	const gap = kept.length > 1 && GUTTER + widths.reduce((a, b) => a + b, 0) + GAP * (kept.length - 1) > width ? 1 : GAP;
+	const spare = width - GUTTER - widths.reduce((a, b) => a + b, 0) - gap * (kept.length - 1);
 	const grow = kept.findIndex((i) => columns[i].grow === true);
 	if (grow !== -1 && spare > 0) widths[grow] += spare;
-	const line = (cells: readonly string[]) => kept.map((i, k) => fit(cells[i] ?? "", widths[k], columns[i].align, columns[i].truncate)).join(" ".repeat(GAP));
+	else if (spare < 0 && widths.length > 0) {
+		let need = -spare;
+		while (need > 0) {
+			let widest = -1;
+			for (let k = 0; k < widths.length; k++) {
+				if (widths[k] > 4 && (widest === -1 || widths[k] > widths[widest])) widest = k;
+			}
+			if (widest === -1) break;
+			widths[widest]--;
+			need--;
+		}
+	}
+	const line = (cells: readonly string[]) => kept.map((i, k) => fit(cells[i] ?? "", widths[k], columns[i].align, columns[i].truncate)).join(" ".repeat(gap));
 	const header = options.theme.bold(fit(`  ${line(columns.map((c) => c.title))}`, width));
 	const room = Math.max(0, options.height - 1);
 	const selected = options.selected ?? -1;

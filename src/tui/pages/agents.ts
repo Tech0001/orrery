@@ -22,12 +22,12 @@ import { newAgent } from "./new-agent.ts";
  */
 const COLUMNS: readonly Column[] = [
 	{ title: "Agent", width: 10 },
-	{ title: "Tool", width: 6 },
+	{ title: "Tool", width: 6, drop: 7 },
 	{ title: "State", width: 9 },
-	{ title: "Msgs", width: 6, align: "right" },
+	{ title: "Msgs", width: 6, align: "right", drop: 5 },
 	{ title: "View", width: 10, drop: 3 },
-	{ title: "Summaries", width: 11, grow: true },
-	{ title: "Memory", width: 6 },
+	{ title: "Summaries", width: 11, grow: true, drop: 4 },
+	{ title: "Memory", width: 6, drop: 6 },
 	{ title: "Summary model", width: 16, drop: 1 },
 	{ title: "Last msg", width: 8, drop: 2 },
 ];
@@ -195,7 +195,8 @@ function readByText(by: ReturnType<typeof readBy>): string {
 
 function detailLines(app: App, row: AgentRow, width: number): string[] {
 	const { theme } = app.deps;
-	const field = (label: string, value: string) => wrapTextWithAnsi(`${label.padEnd(18)}${value}`, width).map((l) => fit(l, width));
+	const field = (label: string, value: string) =>
+		wrapTextWithAnsi(width < 55 ? `${label}: ${value}` : `${label.padEnd(18)}${value}`, width).map((l) => fit(l, width));
 	const reads = readsText(row.reads);
 	const by = app.config === undefined ? undefined : readBy(app.config, row.name);
 	const readByLine = by === undefined ? undefined : readByText(by);
@@ -283,7 +284,8 @@ export const agentsPage: Page = {
 		if (rows.some((r) => r.remote !== undefined || restartText(r, installed) !== "" || instructionsNote(r) !== "" || r.building !== undefined)) {
 			// From 90 columns the restart marker always fits whole ("working · on 0.6.0-219a227, restart for 0.6.1"); notes after it may be cut at 42.
 			const restart = Math.max(0, ...rows.map((r) => (restartText(r, installed) === "" ? 0 : remoteState(r, installed).length)));
-			const stateWidth = Math.max(9, Math.min(width < 90 ? 24 : Math.max(42, restart), Math.max(...rows.map((r) => stateText(r, installed).length))));
+			const stateCap = width < 50 ? 12 : width < 90 ? 24 : Math.max(42, restart);
+			const stateWidth = Math.max(9, Math.min(stateCap, Math.max(...rows.map((r) => stateText(r, installed).length))));
 			const memoryWidth = Math.max(6, Math.min(12, Math.max(...rows.map((r) => (r.remote ?? "local").length))));
 			columns = columns.map((c) => c.title === "State" ? { ...c, width: stateWidth } : c.title === "Memory" ? { ...c, width: memoryWidth } : c.title === "Summaries" ? { ...c, drop: 4 } : c.title === "Msgs" ? { ...c, drop: 5 } : c);
 		}
