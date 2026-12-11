@@ -1224,8 +1224,12 @@ it("s Launch flags and o Open with offer tool-specific auto-approve presets for 
 	);
 	const app = makeApp(deps, [agentsPage]);
 
-	// Wide table renders full "Antigrav" without truncating to "Antig…"
-	expect(screen(app, 100)).toContain("Antigrav");
+	// Table renders "Agy" in 6 cols without truncating and keeps Msgs + Summaries visible at 88 cols
+	const table88 = screen(app, 88);
+	expect(table88).toContain("Agy");
+	expect(table88).toContain("Msgs");
+	expect(table88).toContain("Summaries");
+	expect(table88).toContain("? help · q quit");
 
 	// One-off continue with --dangerously-skip-permissions on Antigravity via o
 	keys(app, "o");

@@ -264,7 +264,7 @@ export const toolArgsText = (args: readonly string[] | undefined): string => {
 
 const GUARD_LABELS: Record<AgentGuardMode, string> = {
 	on: "on — full guard (default)",
-	"orrery-only": "orrery-only — protect Orrery's data only",
+	"orrery-only": "orrery-only — protect Orrery's data & hook/MCP wiring",
 	off: "off — no Orrery guard",
 };
 
