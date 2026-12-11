@@ -442,9 +442,9 @@ describe("sorting the Agents list with s", () => {
 
 	it("names the keys that open, continue, open with, change settings, and show actions, in the list and on an agent's page", () => {
 		const app = makeApp(fakeDeps({}, agents), [agentsPage]);
-		expect(hint(app)).toMatch(/^Enter open · c continue · o open with · s settings · Space actions · i details · n new/);
+		expect(hint(app)).toMatch(/^Enter open · c continue · o with · s settings · Space menu · i info · n new/);
 		keys(app, "i");
-		expect(hint(app)).toMatch(/^Esc back · Enter open · c continue · o open with · s settings · Space actions · m model · e instructions/);
+		expect(hint(app)).toMatch(/^Esc back · Enter open · c continue · o with · s settings · Space menu · m model · e instructions/);
 	});
 
 	it("fits its hint and every line in the window", () => {

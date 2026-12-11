@@ -24,11 +24,11 @@ import { newAgent } from "./new-agent.ts";
  */
 const COLUMNS: readonly Column[] = [
 	{ title: "Agent", width: 10 },
-	{ title: "Tool", width: 6, drop: 7 },
+	{ title: "Tool", width: 8, drop: 7 },
 	{ title: "State", width: 9 },
 	{ title: "Msgs", width: 6, align: "right", drop: 5 },
 	{ title: "View", width: 10, drop: 3 },
-	{ title: "Summaries", width: 11, grow: true, drop: 4 },
+	{ title: "Summaries", width: 9, grow: true, drop: 4 },
 	{ title: "Memory", width: 6, drop: 6 },
 	{ title: "Summary model", width: 16, drop: 1 },
 	{ title: "Last msg", width: 8, drop: 2 },
@@ -283,8 +283,8 @@ export const agentsPage: Page = {
 	title: "Agents",
 	hints: (app) =>
 		app.detail !== undefined
-			? "Esc back · Enter open · c continue · o open with · s settings · Space actions · m model · e instructions"
-			: "Enter open · c continue · o open with · s settings · Space actions · i details · n new",
+			? "Esc back · Enter open · c continue · o with · s settings · Space menu · m model · e instructions"
+			: "Enter open · c continue · o with · s settings · Space menu · i info · n new",
 	refresh(app) {
 		// An agent taken out of the config closes its page.
 		if (app.detail !== undefined && !app.agents.some((r) => r.name === app.detail)) app.detail = undefined;

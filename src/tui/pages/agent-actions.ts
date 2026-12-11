@@ -268,38 +268,79 @@ const GUARD_LABELS: Record<AgentGuardMode, string> = {
 	off: "off — no Orrery guard",
 };
 
-/** O: opens the agent with one-off launch options (continue, another tool, or one-off flags). */
+interface FlagPreset {
+	readonly args: readonly string[];
+	readonly label: string;
+}
+
+/** Tool-specific auto-approve / permission presets shown in Launch flags and Open with…. */
+const TOOL_FLAG_PRESETS: Partial<Record<AgentTool, readonly FlagPreset[]>> = {
+	antigravity: [
+		{ args: ["--dangerously-skip-permissions"], label: "--dangerously-skip-permissions — skip all permission prompts" },
+		{ args: ["--mode", "auto"], label: "--mode auto — auto-approve safe actions" },
+	],
+	"claude-code": [
+		{ args: ["--dangerously-skip-permissions"], label: "--dangerously-skip-permissions — skip all permission prompts" },
+		{ args: ["--permission-mode", "auto"], label: "--permission-mode auto — auto-approve safe actions" },
+	],
+	grok: [
+		{ args: ["--always-approve"], label: "--always-approve — auto-approve all tool executions" },
+		{ args: ["--permission-mode", "auto"], label: "--permission-mode auto — auto-approve safe actions" },
+	],
+	codex: [
+		{ args: ["--dangerously-bypass-approvals-and-sandbox"], label: "--dangerously-bypass-approvals-and-sandbox — bypass approvals and sandbox" },
+		{ args: ["--approve-for-me"], label: "--approve-for-me — automatic review in workspace sandbox" },
+	],
+};
+
+/** O: opens the agent with one-off launch options (continue, skip-permissions, another tool, or custom flags). */
 export function openAgentWith(app: App, row: AgentRow | undefined): void {
 	const config = app.config;
 	if (row === undefined || config === undefined) return;
 	app.run(`Open ${row.name}`, async () => {
-		const options = [
-			`Continue last session (${toolLabel(row)})`,
-			`New session (${toolLabel(row)})`,
-			"Open in another tool…",
-			"Continue with custom flags…",
-			"New session with custom flags…",
+		type Choice = { readonly continue?: boolean; readonly tool?: AgentTool; readonly args?: readonly string[]; readonly replaceArgs?: boolean };
+		const primary = TOOL_FLAG_PRESETS[row.tool]?.[0];
+		const hasPrimary = primary !== undefined && primary.args.every((flag) => row.toolArgs?.includes(flag));
+		const entries: Array<{ readonly label: string; readonly pick: () => Promise<Choice | undefined> }> = [
+			{ label: `Continue last session (${toolLabel(row)})`, pick: async () => ({ continue: true }) },
+			{ label: `New session (${toolLabel(row)})`, pick: async () => ({}) },
+			...(primary !== undefined && !hasPrimary
+				? [
+						{ label: `Continue with ${formatToolArgs(primary.args)}`, pick: async () => ({ continue: true, args: primary.args }) },
+						{ label: `New session with ${formatToolArgs(primary.args)}`, pick: async () => ({ args: primary.args }) },
+					]
+				: []),
+			{
+				label: "Open in another tool…",
+				pick: async () => {
+					const label = await app.host.open(new SelectModal("Tool for this session:", AGENT_TOOLS.map((t) => TOOL_LABELS[t])));
+					const tool = AGENT_TOOLS.find((t) => TOOL_LABELS[t] === label);
+					if (tool === undefined) return undefined;
+					const mode = await app.host.open(new SelectModal(`Open ${row.name} in ${TOOL_LABELS[tool]}:`, ["New session", "Continue last session"]));
+					if (mode === undefined) return undefined;
+					return { tool, ...(mode === "Continue last session" ? { continue: true } : {}) };
+				},
+			},
+			{
+				label: "Continue with custom flags…",
+				pick: async () => {
+					const raw = await app.host.open(new InputModal("Flags for this continued session (empty: none):", formatToolArgs(row.toolArgs)));
+					return raw === undefined ? undefined : { continue: true, args: parseToolArgs(raw), replaceArgs: true };
+				},
+			},
+			{
+				label: "New session with custom flags…",
+				pick: async () => {
+					const raw = await app.host.open(new InputModal("Flags for this session (empty: none):", formatToolArgs(row.toolArgs)));
+					return raw === undefined ? undefined : { args: parseToolArgs(raw), replaceArgs: true };
+				},
+			},
 		];
-		const picked = await app.host.open(new SelectModal(`Open ${row.name}:`, options));
-		if (picked === undefined) return undefined;
-		let choice: { readonly continue?: boolean; readonly tool?: AgentTool; readonly args?: readonly string[]; readonly replaceArgs?: boolean };
-		if (picked === options[0]) {
-			choice = { continue: true };
-		} else if (picked === options[1]) {
-			choice = {};
-		} else if (picked === options[2]) {
-			const label = await app.host.open(new SelectModal("Tool for this session:", AGENT_TOOLS.map((t) => TOOL_LABELS[t])));
-			const tool = AGENT_TOOLS.find((t) => TOOL_LABELS[t] === label);
-			if (tool === undefined) return undefined;
-			const mode = await app.host.open(new SelectModal(`Open ${row.name} in ${TOOL_LABELS[tool]}:`, ["New session", "Continue last session"]));
-			if (mode === undefined) return undefined;
-			choice = { tool, ...(mode === "Continue last session" ? { continue: true } : {}) };
-		} else {
-			const cont = picked === options[3];
-			const raw = await app.host.open(new InputModal(`Flags for this ${cont ? "continued " : ""}session (empty: none):`, formatToolArgs(row.toolArgs)));
-			if (raw === undefined) return undefined;
-			choice = { ...(cont ? { continue: true } : {}), args: parseToolArgs(raw), replaceArgs: true };
-		}
+		const picked = await app.host.open(new SelectModal(`Open ${row.name}:`, entries.map((e) => e.label)));
+		const entry = entries.find((e) => e.label === picked);
+		if (entry === undefined) return undefined;
+		const choice = await entry.pick();
+		if (choice === undefined) return undefined;
 		return executeLaunch(app, config, row, choice);
 	});
 }
@@ -395,9 +436,27 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				break;
 			}
 			case "Launch flags": {
+				const presets = TOOL_FLAG_PRESETS[row.tool];
+				key = "tool_args";
+				if (presets !== undefined) {
+					const noneLabel = "none — no default flags";
+					const customLabel = "Custom flags…";
+					const choice = await app.host.open(
+						new SelectModal(`Launch flags (${TOOL_LABELS[row.tool]}):`, [noneLabel, ...presets.map((p) => p.label), customLabel]),
+					);
+					if (choice === undefined) return undefined;
+					if (choice === noneLabel) {
+						value = [];
+						break;
+					}
+					const preset = presets.find((p) => p.label === choice);
+					if (preset !== undefined) {
+						value = preset.args;
+						break;
+					}
+				}
 				const raw = await app.host.open(new InputModal("Default launch flags for this agent's tool (empty clears):", formatToolArgs(row.toolArgs)));
 				if (raw === undefined) return undefined;
-				key = "tool_args";
 				value = parseToolArgs(raw);
 				break;
 			}

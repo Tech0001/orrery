@@ -1206,3 +1206,60 @@ it("c continues last session, o opens with options, Space opens actions menu, an
 	await settle();
 	expect(app.detail).toBe("Alpha");
 });
+
+it("s Launch flags and o Open with offer tool-specific auto-approve presets for Antigravity, Grok, and Codex", async () => {
+	const plans: Array<{ agent: string; tool: string; args: readonly string[] }> = [];
+	const deps = fakeDeps(
+		{
+			tools: () => [tool("antigravity"), tool("grok"), tool("codex")],
+			launch: async (plan) => {
+				plans.push({ agent: plan.agent, tool: plan.tool, args: plan.args });
+				return { code: 0, signal: null };
+			},
+		},
+		[row({ name: "Alpha", folder: "/", tool: "antigravity" }), row({ name: "Cedarn", folder: "/", tool: "grok" })],
+	);
+	deps.editConfig((text, dir) =>
+		setAgentKey(setAgentKey(setAgentKey(setAgentKey(text, dir, "Alpha", "folder", "/"), dir, "Alpha", "tool", "antigravity"), dir, "Cedarn", "folder", "/"), dir, "Cedarn", "tool", "grok"),
+	);
+	const app = makeApp(deps, [agentsPage]);
+
+	// Wide table renders full "Antigrav" without truncating to "Antig…"
+	expect(screen(app, 100)).toContain("Antigrav");
+
+	// One-off continue with --dangerously-skip-permissions on Antigravity via o
+	keys(app, "o");
+	await answer(app, "Open Alpha:", ...typed("Continue with --dangerously-skip-permissions"), ENTER);
+	await answer(app, "Open Alpha where?", DOWN, ENTER);
+	await app.idle();
+	expect(plans.at(-1)).toEqual({ agent: "Alpha", tool: "antigravity", args: ["--continue", "--dangerously-skip-permissions"] });
+
+	// Permanent preset in s -> Launch flags for Antigravity
+	keys(app, "s");
+	await answer(app, "change which setting?", ...typed("Launch flags"), ENTER);
+	await answer(app, "Launch flags (Antigravity):", ...typed("--dangerously-skip-permissions"), ENTER);
+	await app.idle();
+	expect(deps.edits.at(-1)).toContain('tool_args = ["--dangerously-skip-permissions"]');
+
+	// Clearing via none preset in s -> Launch flags
+	keys(app, "s");
+	await answer(app, "change which setting?", ...typed("Launch flags"), ENTER);
+	await answer(app, "Launch flags (Antigravity):", ...typed("none"), ENTER);
+	await app.idle();
+	expect(deps.edits.at(-1)).not.toContain("tool_args =");
+
+	// Custom flags… still opens the free-text input
+	keys(app, "s");
+	await answer(app, "change which setting?", ...typed("Launch flags"), ENTER);
+	await answer(app, "Launch flags (Antigravity):", ...typed("Custom"), ENTER);
+	await answer(app, "Default launch flags", ...typed("--mode auto"), ENTER);
+	await app.idle();
+	expect(deps.edits.at(-1)).toContain('tool_args = ["--mode", "auto"]');
+
+	// Move to Grok agent (Cedarn): shows Grok's --always-approve preset in s -> Launch flags
+	keys(app, DOWN, "s");
+	await answer(app, "change which setting?", ...typed("Launch flags"), ENTER);
+	await answer(app, "Launch flags (Grok):", ...typed("--always-approve"), ENTER);
+	await app.idle();
+	expect(deps.edits.at(-1)).toContain('tool_args = ["--always-approve"]');
+});
