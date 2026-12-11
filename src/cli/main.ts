@@ -297,7 +297,7 @@ async function agentArg(config: HarnessConfig, name: string, inside: Inside | un
  * exists, else where a new one goes), never read again; an edit is written to that file only while it is unchanged.
  */
 async function agentCommand(args: string[], values: Record<string, string | boolean | string[] | undefined>, file: ConfigFile): Promise<number> {
-	const [{ addAgent, archiveAgent, configWritable, editConfigOnce, parseReads, readOnlyConfigText, setAgentKey }, { configAbsent, configOf, parseConfig }, { homedir }, { archiveRefusal, agentOverview, TOOL_LABELS }] = await Promise.all([
+	const [{ addAgent, archiveAgent, configWritable, editConfigOnce, formatToolArgs, parseReads, parseToolArgs, readOnlyConfigText, setAgentKey }, { configAbsent, configOf, parseConfig }, { homedir }, { archiveRefusal, agentOverview, TOOL_LABELS }] = await Promise.all([
 		import("../agent/config-edit.ts"),
 		import("../agent/config.ts"),
 		import("node:os"),
@@ -326,7 +326,8 @@ async function agentCommand(args: string[], values: Record<string, string | bool
 		const folder = fullPath(required(values.folder as string | undefined, "--folder DIR"));
 		const reads = values.reads === undefined ? undefined : parseReads(values.reads as string, known(), agent);
 		const guard = values.guard as string | undefined;
-		editConfigOnce(file, (text, dir) => addAgent(text, dir, { name: agent, folder, tool: tool as never, compactorModel: summary, compactorThinking: thinking as never, ...(reads === undefined ? {} : { reads }), ...(guard === undefined ? {} : { guard: guard as never }) }));
+		const toolArgs = values["tool-args"] === undefined ? undefined : parseToolArgs(values["tool-args"] as string);
+		editConfigOnce(file, (text, dir) => addAgent(text, dir, { name: agent, folder, tool: tool as never, compactorModel: summary, compactorThinking: thinking as never, ...(reads === undefined ? {} : { reads }), ...(guard === undefined ? {} : { guard: guard as never }), ...(toolArgs === undefined ? {} : { toolArgs }) }));
 		process.stdout.write(`Added agent ${agent}: ${folder}, ${(TOOL_LABELS as Record<string, string>)[tool] ?? tool}, summaries ${summary} (${thinking}).\n`);
 		return 0;
 	}
@@ -349,9 +350,22 @@ async function agentCommand(args: string[], values: Record<string, string | bool
 		if (values["compact-at"] !== undefined) changes.push(["compact_at", Number(values["compact-at"])]);
 		if (values.reads !== undefined) changes.push(["reads", parseReads(values.reads as string, known(), agent)]);
 		if (values.guard !== undefined) changes.push(["guard", values.guard as string]);
-		if (changes.length === 0) throw new UsageError("agent set needs one of --launcher, --ori-model, --tool, --folder, --view-kb, --summary-kb, --jobs, --compact-at, --reads, --guard.");
+		if (values["tool-args"] !== undefined) changes.push(["tool_args", parseToolArgs(values["tool-args"] as string)]);
+		if (changes.length === 0) throw new UsageError("agent set needs one of --launcher, --ori-model, --tool, --folder, --view-kb, --summary-kb, --jobs, --compact-at, --reads, --guard, --tool-args.");
 		editConfigOnce(file, (text, dir) => changes.reduce((acc, [key, value]) => setAgentKey(acc, dir, agent, key, value), text));
-		for (const [key, value] of changes) process.stdout.write(`Set agents.${agent}.${key} = ${typeof value === "string" || typeof value === "number" ? value : value.length === 0 ? "none" : value.includes("*") ? "all" : value.join(", ")}. It applies when ${agent} next opens.\n`);
+		for (const [key, value] of changes) {
+			const shown =
+				typeof value === "string" || typeof value === "number"
+					? value
+					: key === "tool_args"
+						? formatToolArgs(value) || "none"
+						: value.length === 0
+							? "none"
+							: value.includes("*")
+								? "all"
+								: value.join(", ");
+			process.stdout.write(`Set agents.${agent}.${key} = ${shown}. It applies when ${agent} next opens.\n`);
+		}
 		return 0;
 	}
 	if (action === "archive") {
@@ -426,6 +440,7 @@ const OPTIONS = {
 	"compact-at": { type: "string" },
 	reads: { type: "string" },
 	guard: { type: "string" },
+	"tool-args": { type: "string" },
 	server: { type: "string" },
 	cloudflare: { type: "string" },
 	"token-file": { type: "string" },
@@ -515,7 +530,21 @@ async function main(rawArgv: string[]): Promise<number> {
 }
 
 /** The command line as parseArgs reads it. */
-const parseCommandLine = (args: string[]) => parseArgs({ args, allowPositionals: true, options: OPTIONS });
+function parseCommandLine(args: string[]) {
+	// --tool-args takes launch flags that usually start with `-` (such as `--dangerously-skip-permissions`), which
+	// Node's parseArgs rejects unless joined with `=`. Normalize `--tool-args <val>` so both forms work.
+	const normalized: string[] = [];
+	for (let i = 0; i < args.length; i++) {
+		const a = args[i] as string;
+		if (a === "--") {
+			normalized.push(...args.slice(i));
+			break;
+		}
+		if (a === "--tool-args" && i + 1 < args.length) normalized.push(`--tool-args=${args[++i]}`);
+		else normalized.push(a);
+	}
+	return parseArgs({ args: normalized, allowPositionals: true, options: OPTIONS });
+}
 
 /** The version the help pages name; none when this copy cannot tell (a binary copied out of its release). */
 async function helpVersion(): Promise<string | undefined> {

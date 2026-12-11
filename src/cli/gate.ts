@@ -351,7 +351,7 @@ export function readableBy(config: HarnessConfig, reader: string): (agent: Agent
 /** The refusal of a read `reader` may not make, with the fix: its reads so far, and `other`. */
 function readsFix(config: HarnessConfig, reader: string, other: string): string {
 	const reads = (agentNamed(config, reader)?.reads ?? []).filter((name) => name !== "*" && name !== other);
-	return `${reader} may not read ${other}. Allow it in the TUI (C, Reads) or with: orrery agent set ${reader} --reads ${[...reads, other].join(",")}`;
+	return `${reader} may not read ${other}. Allow it in the TUI (S, Reads) or with: orrery agent set ${reader} --reads ${[...reads, other].join(",")}`;
 }
 
 /** `make`'s value, made the first time it is asked for. */

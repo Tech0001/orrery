@@ -110,6 +110,8 @@ export interface LaunchOptions {
 	readonly tool?: AgentTool;
 	/** Handed to the tool as they are (orrery agent … -- <tool arguments>). */
 	readonly args?: readonly string[];
+	/** When true, `args` replaces the agent's configured `tool_args` for this launch instead of appending to them. */
+	readonly replaceArgs?: boolean;
 	/** Continue the tool's most recent session in this folder (-c / --continue, or `resume --last` for Codex). */
 	readonly continue?: boolean;
 	/** How the person picks another tool where they are, ending the not-on-PATH text (default: the TUI's C). */
@@ -267,7 +269,7 @@ function claudeCodeRefusal(config: HarnessConfig, agent: AgentConfig, cwd: strin
  */
 export function unknownToolRefusal(agent: { readonly name: string; readonly unknownTool?: string }): string | undefined {
 	if (agent.unknownTool === undefined) return undefined;
-	return `${agent.name} is set up for an unknown tool "${safeText(agent.unknownTool)}": a typo, or set by a newer Orrery. Set its tool (C in the TUI, or orrery agent set ${agent.name} --tool T), or update Orrery (orrery update). Nothing was run.`;
+	return `${agent.name} is set up for an unknown tool "${safeText(agent.unknownTool)}": a typo, or set by a newer Orrery. Set its tool (S in the TUI, or orrery agent set ${agent.name} --tool T), or update Orrery (orrery update). Nothing was run.`;
 }
 
 /** The tool arguments for `options.continue`: prepends each tool's continue-last-session flag unless already resuming. */
@@ -295,7 +297,10 @@ export function launchPlan(config: HarnessConfig, row: AgentRow, tools: readonly
 	const check = tools.find((t) => t.id === tool);
 	// An agent with no default folder opens here.
 	const cwd = resolve(options.cwd ?? row.folder ?? process.cwd());
-	const initialArgs = options.continue === true ? continueArgs(tool, options.args ?? []) : [...(options.args ?? [])];
+	// Default per-agent tool_args apply when launching in the agent's configured tool (not a one-off --tool override for another tool).
+	const defaultArgs = options.replaceArgs === true ? [] : options.tool === undefined || options.tool === agent.tool ? (agent.toolArgs ?? []) : [];
+	const combinedArgs = [...defaultArgs, ...(options.args ?? [])];
+	const initialArgs = options.continue === true ? continueArgs(tool, combinedArgs) : combinedArgs;
 	const base = {
 		agent: row.name,
 		tool,
@@ -311,7 +316,7 @@ export function launchPlan(config: HarnessConfig, row: AgentRow, tools: readonly
 	if (NOT_THROUGH_ORI.includes(tool) && agent.launcher === "ori") return { ...base, steps: [], blocked: NOT_THROUGH_ORI_TEXT(tool, agent.name) };
 	const ori = agent.launcher === "ori" ? findOnPath("ori", options.env ?? process.env) : undefined;
 	if (agent.launcher === "ori" && ori === undefined) return { ...base, steps: [], blocked: 'Ori isn\'t installed: see docs/ori.md (or set launcher = "direct")' };
-	if (check?.path === undefined) return { ...base, steps: [], blocked: `${label} is not on PATH (looked for "${BINARIES[tool]}"). ${HINTS[tool]}, or ${options.changeTool ?? "change the agent's tool with C"}.` };
+	if (check?.path === undefined) return { ...base, steps: [], blocked: `${label} is not on PATH (looked for "${BINARIES[tool]}"). ${HINTS[tool]}, or ${options.changeTool ?? "change the agent's tool with S"}.` };
 	// An imported agent's memory is built in the background (src/agent/build.ts): a session now would summarize alongside it.
 	const build = readBuild(agent.dir);
 	if (build !== undefined && buildRunning(build)) {

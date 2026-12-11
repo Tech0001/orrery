@@ -6,8 +6,8 @@
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { type Picked, pickSummaryModel } from "../../agent/compactor-menu.ts";
-import { addAgent, archiveAgent, type EditableKey, readOnlyConfigText, setAgentKey } from "../../agent/config-edit.ts";
-import { AGENT_GUARD_MODES, type AgentGuardMode, AGENT_TOOLS, agentNameProblem, COMPACT_AT_MIN, findAgent, type HarnessConfig, type ModelChoice } from "../../agent/config.ts";
+import { addAgent, archiveAgent, type EditableKey, formatToolArgs, parseToolArgs, readOnlyConfigText, setAgentKey } from "../../agent/config-edit.ts";
+import { AGENT_GUARD_MODES, type AgentGuardMode, AGENT_TOOLS, type AgentTool, agentNameProblem, COMPACT_AT_MIN, findAgent, type HarnessConfig, type ModelChoice } from "../../agent/config.ts";
 import { editInstructionsFile } from "../../agent/editor.ts";
 import { instructionsTemplate, readInstructions } from "../../agent/instructions.ts";
 import { summaryLine } from "../../agent/agent-commands.ts";
@@ -134,53 +134,74 @@ async function checkedOrPlain(app: App, plan: LaunchPlan): Promise<LaunchPlan | 
  * plan asks (U: continue the tool's most recent session). A remote agent's remote is asked first, so an agent open on
  * another machine is refused before any question.
  */
-export function launchAgent(app: App, row: AgentRow | undefined, options: { readonly continue?: boolean } = {}): void {
-	const config = app.config;
-	if (row === undefined || config === undefined) return;
-	app.run(`${options.continue === true ? "Continuing" : "Launching"} ${row.name}`, async () => {
-		// A tool this version doesn't know (a typo, or a newer Orrery's): refused before anything runs, the remote's check included.
+/** Core launch flow run inside an App action (used by launchAgent and openAgentWith). */
+async function executeLaunch(
+	app: App,
+	config: HarnessConfig,
+	row: AgentRow,
+	options: { readonly continue?: boolean; readonly tool?: AgentTool; readonly args?: readonly string[]; readonly replaceArgs?: boolean },
+): Promise<string | undefined> {
+	// A tool this version doesn't know (a typo, or a newer Orrery's): refused unless an explicit one-off tool was chosen.
+	if (options.tool === undefined) {
 		const unknown = unknownToolRefusal(row);
 		if (unknown !== undefined) throw new Error(unknown);
-		const refresh = app.deps.refreshRemote;
-		const gate = await remoteGate(config, row, { overview: (c) => app.deps.overview(c), say: (text) => app.say(text), ...(refresh === undefined ? {} : { refreshRemote: (c: HarnessConfig, name: string) => refresh(c, name) }) });
-		if (!gate.go) throw new Error(gate.text);
-		const cwd = await whereToOpen(app, gate.row);
-		if (cwd === undefined) return undefined;
-		// Grok's row says whether Grok's settings are as approved only for a Grok launch.
-		const tools = app.deps.tools(gate.row.tool === "grok" ? { grokSettings: true } : {});
-		const plan = launchPlan(config, gate.row, tools, { cwd, ...(options.continue === true ? { continue: true } : {}) });
-		const label = launchLabel(plan);
-		if (plan.blocked !== undefined) throw new Error(plan.blocked);
-		// Codex's hook check and OpenCode's plugin check come first: a no to one must leave no lock taken over and no step done.
-		const launching = await checkedOrPlain(app, plan);
-		if (launching === undefined) return "Not launched.";
-		// Grok's settings, when they aren't the ones the person approved, are asked about first (src/agent/launch.ts
-		// grokSettingsSteps): a no leaves no lock taken over and no step done; a yes approves the list it showed.
-		const settings = launching.steps.find((step) => step.fix === "approve-grok-settings");
-		if (settings !== undefined) {
-			if (!(await settingsApproved(app, settings))) return "Not launched.";
-			if (!(await runFix(app, () => app.deps.applyFix("approve-grok-settings", config, gate.row, tools, plan.cwd, settings.grokSettings?.shown)))) return "Not launched.";
-		}
-		// Plain Codex or OpenCode opens no agent: it takes no lock over (nor asks about a second session, withoutOrrery).
-		if (gate.takeover !== undefined && launching.withoutOrrery !== true) {
-			if (app.deps.takeoverAgent === undefined) throw new Error("Remote takeover is unavailable here.");
-			if (!(await app.host.open(new ConfirmModal(safeLines(gate.takeover))))) return "Not launched.";
-			await app.deps.takeoverAgent(row.name);
-		}
-		for (const step of launching.steps) {
-			if (step === settings) continue;
-			if (!step.confirm) {
-				await app.host.open(new MessageModal(label, safeLines(step.text)));
-				continue;
-			}
-			if (!(await app.host.open(new ConfirmModal(safeLines(step.text))))) return "Not launched.";
-			const { fix } = step;
-			if (fix !== undefined && !(await runFix(app, () => app.deps.applyFix(fix, config, gate.row, tools, plan.cwd)))) return "Not launched.";
-		}
-		const exit = await runAgent(launching, (p) => app.deps.launch(p));
-		const plain = launching.withoutOrrery === true ? ", started without Orrery: that session was not recorded" : "";
-		return exitText(label, exit) ?? `Back from ${label} (${row.name})${plain}.`;
+	}
+	const refresh = app.deps.refreshRemote;
+	const gate = await remoteGate(config, row, { overview: (c) => app.deps.overview(c), say: (text) => app.say(text), ...(refresh === undefined ? {} : { refreshRemote: (c: HarnessConfig, name: string) => refresh(c, name) }) });
+	if (!gate.go) throw new Error(gate.text);
+	const cwd = await whereToOpen(app, gate.row);
+	if (cwd === undefined) return undefined;
+	// Grok's row says whether Grok's settings are as approved only for a Grok launch.
+	const activeTool = options.tool ?? gate.row.tool;
+	const tools = app.deps.tools(activeTool === "grok" ? { grokSettings: true } : {});
+	const plan = launchPlan(config, gate.row, tools, {
+		cwd,
+		...(options.continue === true ? { continue: true } : {}),
+		...(options.tool === undefined ? {} : { tool: options.tool }),
+		...(options.args === undefined ? {} : { args: options.args }),
+		...(options.replaceArgs === true ? { replaceArgs: true } : {}),
 	});
+	const label = launchLabel(plan);
+	if (plan.blocked !== undefined) throw new Error(plan.blocked);
+	// Codex's hook check and OpenCode's plugin check come first: a no to one must leave no lock taken over and no step done.
+	const launching = await checkedOrPlain(app, plan);
+	if (launching === undefined) return "Not launched.";
+	// Grok's settings, when they aren't the ones the person approved, are asked about first (src/agent/launch.ts
+	// grokSettingsSteps): a no leaves no lock taken over and no step done; a yes approves the list it showed.
+	const settings = launching.steps.find((step) => step.fix === "approve-grok-settings");
+	if (settings !== undefined) {
+		if (!(await settingsApproved(app, settings))) return "Not launched.";
+		if (!(await runFix(app, () => app.deps.applyFix("approve-grok-settings", config, gate.row, tools, plan.cwd, settings.grokSettings?.shown)))) return "Not launched.";
+	}
+	// Plain Codex or OpenCode opens no agent: it takes no lock over (nor asks about a second session, withoutOrrery).
+	if (gate.takeover !== undefined && launching.withoutOrrery !== true) {
+		if (app.deps.takeoverAgent === undefined) throw new Error("Remote takeover is unavailable here.");
+		if (!(await app.host.open(new ConfirmModal(safeLines(gate.takeover))))) return "Not launched.";
+		await app.deps.takeoverAgent(row.name);
+	}
+	for (const step of launching.steps) {
+		if (step === settings) continue;
+		if (!step.confirm) {
+			await app.host.open(new MessageModal(label, safeLines(step.text)));
+			continue;
+		}
+		if (!(await app.host.open(new ConfirmModal(safeLines(step.text))))) return "Not launched.";
+		const { fix } = step;
+		if (fix !== undefined && !(await runFix(app, () => app.deps.applyFix(fix, config, gate.row, tools, plan.cwd)))) return "Not launched.";
+	}
+	const exit = await runAgent(launching, (p) => app.deps.launch(p));
+	const plain = launching.withoutOrrery === true ? ", started without Orrery: that session was not recorded" : "";
+	return exitText(label, exit) ?? `Back from ${label} (${row.name})${plain}.`;
+}
+
+export function launchAgent(
+	app: App,
+	row: AgentRow | undefined,
+	options: { readonly continue?: boolean; readonly tool?: AgentTool; readonly args?: readonly string[]; readonly replaceArgs?: boolean } = {},
+): void {
+	const config = app.config;
+	if (row === undefined || config === undefined) return;
+	app.run(`${options.continue === true ? "Continuing" : "Launching"} ${row.name}`, () => executeLaunch(app, config, row, options));
 }
 
 /** E: the agent's instructions in $EDITOR (the template first, when it has none; src/agent/editor.ts). */
@@ -235,11 +256,99 @@ export const readsText = (reads: readonly string[]) => (reads.length === 0 ? "no
 /** An agent's `guard` mode, as the settings list and the details show it. */
 export const guardText = (guard: AgentGuardMode | undefined): string => guard ?? "on";
 
+/** An agent's default launch flags (`tool_args`), as the settings list and details show it. */
+export const toolArgsText = (args: readonly string[] | undefined): string => {
+	const text = formatToolArgs(args);
+	return text === "" ? "none" : safeText(text);
+};
+
 const GUARD_LABELS: Record<AgentGuardMode, string> = {
 	on: "on — full guard (default)",
 	"orrery-only": "orrery-only — protect Orrery's data only",
 	off: "off — no Orrery guard",
 };
+
+/** O: opens the agent with one-off launch options (continue, another tool, or one-off flags). */
+export function openAgentWith(app: App, row: AgentRow | undefined): void {
+	const config = app.config;
+	if (row === undefined || config === undefined) return;
+	app.run(`Open ${row.name}`, async () => {
+		const options = [
+			`Continue last session (${toolLabel(row)})`,
+			`New session (${toolLabel(row)})`,
+			"Open in another tool…",
+			"Continue with custom flags…",
+			"New session with custom flags…",
+		];
+		const picked = await app.host.open(new SelectModal(`Open ${row.name}:`, options));
+		if (picked === undefined) return undefined;
+		let choice: { readonly continue?: boolean; readonly tool?: AgentTool; readonly args?: readonly string[]; readonly replaceArgs?: boolean };
+		if (picked === options[0]) {
+			choice = { continue: true };
+		} else if (picked === options[1]) {
+			choice = {};
+		} else if (picked === options[2]) {
+			const label = await app.host.open(new SelectModal("Tool for this session:", AGENT_TOOLS.map((t) => TOOL_LABELS[t])));
+			const tool = AGENT_TOOLS.find((t) => TOOL_LABELS[t] === label);
+			if (tool === undefined) return undefined;
+			const mode = await app.host.open(new SelectModal(`Open ${row.name} in ${TOOL_LABELS[tool]}:`, ["New session", "Continue last session"]));
+			if (mode === undefined) return undefined;
+			choice = { tool, ...(mode === "Continue last session" ? { continue: true } : {}) };
+		} else {
+			const cont = picked === options[3];
+			const raw = await app.host.open(new InputModal(`Flags for this ${cont ? "continued " : ""}session (empty: none):`, formatToolArgs(row.toolArgs)));
+			if (raw === undefined) return undefined;
+			choice = { ...(cont ? { continue: true } : {}), args: parseToolArgs(raw), replaceArgs: true };
+		}
+		return executeLaunch(app, config, row, choice);
+	});
+}
+
+/** Space: shows every action for the selected agent alongside its shortcut. */
+export function openActionsMenu(
+	app: App,
+	row: AgentRow | undefined,
+	callbacks: {
+		readonly onDetails?: () => void;
+		readonly onSort?: () => void;
+		readonly sortLabel?: string;
+		readonly onNew: () => void;
+	},
+): void {
+	if (app.config === undefined) return;
+	let runAction: (() => void) | undefined;
+	app.run("Actions", async () => {
+		const items: Array<{ readonly label: string; readonly run: () => void }> = [];
+		if (row !== undefined) {
+			items.push(
+				{ label: "Open (new session)          Enter", run: () => launchAgent(app, row) },
+				{ label: "Continue last session       c", run: () => launchAgent(app, row, { continue: true }) },
+				{ label: "Open with…                  o", run: () => openAgentWith(app, row) },
+				{ label: "Settings                    s", run: () => editAgent(app, row) },
+			);
+			if (callbacks.onDetails !== undefined) items.push({ label: "Details                     i", run: callbacks.onDetails });
+			items.push(
+				{ label: "Summary model               m", run: () => chooseSummaryModel(app, row) },
+				{ label: "Instructions                e", run: () => editInstructions(app, row) },
+				{ label: "Browse memory               b", run: () => browseAgent(app, row) },
+				{ label: "Rename                      r", run: () => renameAgentAction(app, row) },
+				{ label: "Archive                     a", run: () => archiveAgentAction(app, row) },
+			);
+		}
+		if (callbacks.onSort !== undefined) {
+			const sortTitle = `Sort: ${callbacks.sortLabel ?? "order"}`.padEnd(28);
+			items.push({ label: `${sortTitle}v`, run: callbacks.onSort });
+		}
+		items.push({ label: "New agent                   n", run: callbacks.onNew });
+		const picked = await app.host.open(new SelectModal(row === undefined ? "Actions" : `${row.name}: actions`, items.map((item) => item.label)));
+		if (picked === undefined) return undefined;
+		runAction = items.find((item) => item.label === picked)?.run;
+		return undefined;
+	});
+	void app.idle().then(() => {
+		if (runAction !== undefined) setImmediate(() => runAction?.());
+	});
+}
 
 /** C: changes one of the agent's settings in the config file. */
 export function editAgent(app: App, row: AgentRow | undefined): void {
@@ -249,13 +358,35 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 		return;
 	}
 	app.run(`Editing ${row.name}`, async () => {
-		const items = [`Tool: ${toolLabel(row)}`, `Folder: ${row.folder === undefined ? "none" : safeText(row.folder)}`, `View size: ${kb(row.viewBudget)} KB`, `Summary-call size: ${kb(row.summaryContextBytes)} KB`, `Summary jobs: ${row.summaryJobs}`, `Claude Code compacts at: ${Math.round(row.compactAt / 1000)}K tokens`, `Launcher: ${row.launcher === "ori" ? "Ori" : "Direct"}`, `Ori model: ${safeText(row.oriModel ?? "default")}`, `Reads: ${readsText(row.reads)}`, `Guard: ${guardText(row.guard)}`, ...(row.remote !== undefined || (app.config?.remotes.size ?? 0) > 0 ? [`Memory home: ${row.remote ?? "local"}`] : [])];
-		const picked = await app.host.open(new SelectModal(`${row.name}: change which setting?`, items));
+		const hasRemotes = row.remote !== undefined || (app.config?.remotes.size ?? 0) > 0;
+		const mainItems = [
+			`Tool: ${toolLabel(row)}`,
+			`Launch flags: ${toolArgsText(row.toolArgs)}`,
+			`Guard: ${guardText(row.guard)}`,
+			`Reads: ${readsText(row.reads)}`,
+			`Folder: ${row.folder === undefined ? "none" : safeText(row.folder)}`,
+			...(hasRemotes ? [`Memory home: ${row.remote ?? "local"}`] : []),
+			"Advanced… (view size, summaries, compact, Ori)",
+		];
+		let picked = await app.host.open(new SelectModal(`${row.name}: change which setting?`, mainItems));
 		if (picked === undefined) return undefined;
+		if (picked.startsWith("Advanced…")) {
+			const advanced = [
+				`View size: ${kb(row.viewBudget)} KB`,
+				`Summary-call size: ${kb(row.summaryContextBytes)} KB`,
+				`Summary jobs: ${row.summaryJobs}`,
+				`Claude Code compacts at: ${Math.round(row.compactAt / 1000)}K tokens`,
+				`Launcher: ${row.launcher === "ori" ? "Ori" : "Direct"}`,
+				`Ori model: ${safeText(row.oriModel ?? "default")}`,
+			];
+			picked = await app.host.open(new SelectModal(`${row.name}: advanced settings`, advanced));
+			if (picked === undefined) return undefined;
+		}
 		let key: EditableKey;
 		let value: string | number | readonly string[];
-		switch (items.indexOf(picked)) {
-			case 0: {
+		const setting = picked.split(":")[0];
+		switch (setting) {
+			case "Tool": {
 				const label = await app.host.open(new SelectModal("Tool:", AGENT_TOOLS.map((t) => TOOL_LABELS[t])));
 				const tool = AGENT_TOOLS.find((t) => TOOL_LABELS[t] === label);
 				if (tool === undefined) return undefined;
@@ -263,28 +394,35 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				value = tool;
 				break;
 			}
-			case 1: {
+			case "Launch flags": {
+				const raw = await app.host.open(new InputModal("Default launch flags for this agent's tool (empty clears):", formatToolArgs(row.toolArgs)));
+				if (raw === undefined) return undefined;
+				key = "tool_args";
+				value = parseToolArgs(raw);
+				break;
+			}
+			case "Folder": {
 				const folder = await app.host.open(new InputModal("Folder (an absolute path; empty: none, it opens wherever it is opened):", row.folder ?? ""));
 				if (folder === undefined) return undefined;
 				key = "folder";
 				value = folder === "" ? "" : expandHome(folder);
 				break;
 			}
-			case 2: {
+			case "View size": {
 				const bytes = await askKb(app, "View size in KB (the memory view's ceiling):", row.viewBudget);
 				if (bytes === undefined) return undefined;
 				key = "view_bytes";
 				value = bytes;
 				break;
 			}
-			case 3: {
+			case "Summary-call size": {
 				const bytes = await askKb(app, "Summary-call size in KB (context per summary call):", row.summaryContextBytes);
 				if (bytes === undefined) return undefined;
 				key = "compactor_context_bytes";
 				value = bytes;
 				break;
 			}
-			case 4: {
+			case "Summary jobs": {
 				const text = await app.host.open(new InputModal("Summary jobs (summaries made at once):", String(row.summaryJobs)));
 				if (text === undefined) return undefined;
 				const n = Number(text);
@@ -293,7 +431,7 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				value = n;
 				break;
 			}
-			case 5: {
+			case "Claude Code compacts at": {
 				const least = COMPACT_AT_MIN / 1000;
 				const text = await app.host.open(new InputModal(`Compact Claude Code's conversation at how many thousand tokens (at least ${least}):`, String(Math.round(row.compactAt / 1000))));
 				if (text === undefined) return undefined;
@@ -303,21 +441,21 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				value = n * 1000;
 				break;
 			}
-			case 6: {
+			case "Launcher": {
 				const launcher = await app.host.open(new SelectModal("Launcher:", ["Direct", "Ori"]));
 				if (launcher === undefined) return undefined;
 				key = "launcher";
 				value = launcher.toLowerCase();
 				break;
 			}
-			case 7: {
+			case "Ori model": {
 				const model = await app.host.open(new InputModal("Ori model (empty clears):", row.oriModel ?? ""));
 				if (model === undefined) return undefined;
 				key = "ori_model";
 				value = model;
 				break;
 			}
-			case 8: {
+			case "Reads": {
 				const others = [...app.config!.agents.keys()].filter((name) => name !== row.name);
 				const picks = await app.host.open(new CheckListModal(`${row.name} may read which agents? (it always reads itself)`, others.map((name) => ({ label: name, value: name, checked: row.reads.includes(name) })), { all: { label: "All agents, including ones added later", checked: row.reads.includes("*") } }));
 				if (picks === undefined) return undefined;
@@ -325,7 +463,7 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				value = picks === "all" ? ["*"] : picks;
 				break;
 			}
-			case 9: {
+			case "Guard": {
 				const pickedGuard = await app.host.open(new SelectModal("Guard:", AGENT_GUARD_MODES.map((mode) => GUARD_LABELS[mode])));
 				const mode = AGENT_GUARD_MODES.find((m) => GUARD_LABELS[m] === pickedGuard);
 				if (mode === undefined) return undefined;
@@ -333,7 +471,7 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				value = mode;
 				break;
 			}
-			case 10: {
+			case "Memory home": {
 				const remotes = [...app.config!.remotes.keys()];
 				const homes = ["local (this machine)", ...remotes];
 				const home = await app.host.open(new SelectModal("Memory home:", homes));
@@ -352,7 +490,7 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				return undefined;
 		}
 		app.deps.editConfig((text, dir) => setAgentKey(text, dir, row.name, key, value));
-		return key === "tool" || key === "folder" ? `Saved. ${row.name} launches with it next time.` : `Saved. It applies when ${row.name} next opens.`;
+		return key === "tool" || key === "folder" || key === "tool_args" ? `Saved. ${row.name} launches with it next time.` : `Saved. It applies when ${row.name} next opens.`;
 	});
 }
 

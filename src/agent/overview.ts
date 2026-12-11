@@ -62,6 +62,8 @@ export interface AgentRow {
 	readonly reads: readonly string[];
 	/** Per-agent guard mode ("on", "orrery-only", or "off"); absent means "on". */
 	readonly guard?: AgentGuardMode;
+	/** Default extra CLI flags passed when launching this agent in its configured tool. */
+	readonly toolArgs?: readonly string[];
 	/** Why the agent's files could not be read; its counts are then zeros and its summaries "stopped". */
 	readonly unreadable?: string;
 	/** The day (YYYY-MM-DD) of the agent's newest backup under `<data_dir>/backups/`, when it has one. */
@@ -233,7 +235,7 @@ const unknownToolOf = (agent: AgentConfig) => (agent.unknownTool === undefined ?
 function unreadableRow(agent: AgentConfig, error: unknown): AgentRow {
 	return {
 		name: agent.name, launcher: agent.launcher ?? "direct", ...(agent.oriModel === undefined ? {} : { oriModel: agent.oriModel }), tool: agent.tool ?? "pi", toolSet: agent.tool !== undefined, ...unknownToolOf(agent), state: "closed", ...(agent.folder === undefined ? {} : { folder: agent.folder }), dataDir: agent.dir,
-		summaryContextBytes: agent.compactor.contextBytes ?? COMPACTION_VIEW_BYTES, summaryJobs: agent.compactor.jobs, compactAt: agent.compactAt, reads: agent.reads, guard: agent.guard ?? "on", instructions: instructionsFacts(agent.dir).state,
+		summaryContextBytes: agent.compactor.contextBytes ?? COMPACTION_VIEW_BYTES, summaryJobs: agent.compactor.jobs, compactAt: agent.compactAt, reads: agent.reads, guard: agent.guard ?? "on", ...(agent.toolArgs === undefined ? {} : { toolArgs: agent.toolArgs }), instructions: instructionsFacts(agent.dir).state,
 		...unreadableFields(agent, shown(errorText(error))),
 	};
 }
@@ -270,6 +272,7 @@ function agentRow(agent: AgentConfig, now: number, cache: OverviewCache, alive: 
 		compactAt: agent.compactAt,
 		reads: agent.reads,
 		guard: agent.guard ?? "on",
+		...(agent.toolArgs === undefined ? {} : { toolArgs: agent.toolArgs }),
 		instructions: instructions.state,
 		// Only an open session's status counts: a closed one starts afresh. A status from before the field existed says nothing.
 		...(state !== "closed" && instructions.at !== undefined && status?.instructionsAt !== undefined && instructions.at > status.instructionsAt ? { instructionsNewer: true as const } : {}),

@@ -144,7 +144,7 @@ describe("orrery", () => {
 			expect(run(["status", "."]).stdout).toMatch(/^Test\s+closed/);
 			expect(run(["status"]).stdout.split("\n").filter(Boolean).map((line) => line.split(/\s+/)[0])).toEqual(["Test"]);
 			const other = run(["status", "Other"]);
-			expect([other.status, other.stderr]).toEqual([1, "Test may not read Other. Allow it in the TUI (C, Reads) or with: orrery agent set Test --reads Other\n"]);
+			expect([other.status, other.stderr]).toEqual([1, "Test may not read Other. Allow it in the TUI (S, Reads) or with: orrery agent set Test --reads Other\n"]);
 			// A config of its own, naming the same data folder, changes nothing: refused.
 			const fake = join(dir, "fake.toml");
 			writeFileSync(fake, agentConfigToml({ dataDir, folder: join(dir, "ws"), extra: `${extra}reads = ["*"]\n` }));

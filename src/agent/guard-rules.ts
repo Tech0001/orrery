@@ -273,7 +273,7 @@ export const ORRERY_OPTIONS: { readonly valued: ReadonlySet<string>; readonly fl
 			...["config", "key", "days", "keep", "from", "to", "commit", "claude", "claude-file", "codex", "codex-file", "notes"],
 			...["paste-threshold", "out", "progress", "session", "cwd", "wait-ms", "agent", "agent-token", "claude-pid", "host-pid"],
 			...["nonce", "since", "prefix", "folder", "tool", "launcher", "ori-model", "summary", "thinking", "view-kb", "summary-kb"],
-			...["jobs", "compact-at", "reads", "guard", "server", "cloudflare", "token-file", "code-file"],
+			...["jobs", "compact-at", "reads", "guard", "tool-args", "server", "cloudflare", "token-file", "code-file"],
 		].map((name) => `--${name}`),
 	),
 	flags: new Set([

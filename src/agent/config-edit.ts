@@ -28,7 +28,7 @@ import {
 } from "./config.ts";
 
 /** The agent keys the TUI and `orrery agent set` may change. */
-export const EDITABLE_KEYS = ["remote", "launcher", "ori_model", "tool", "folder", "view_bytes", "compactor_context_bytes", "compactor_jobs", "compact_at", "compactor_model", "compactor_thinking", "reads", "guard"] as const;
+export const EDITABLE_KEYS = ["remote", "launcher", "ori_model", "tool", "folder", "view_bytes", "compactor_context_bytes", "compactor_jobs", "compact_at", "compactor_model", "compactor_thinking", "reads", "guard", "tool_args"] as const;
 export type EditableKey = (typeof EDITABLE_KEYS)[number];
 export type ConfigValue = string | number | readonly string[];
 
@@ -48,6 +48,7 @@ export interface NewAgent {
 	readonly compactAt?: number;
 	readonly reads?: readonly string[];
 	readonly guard?: AgentGuardMode;
+	readonly toolArgs?: readonly string[];
 }
 
 const NAME = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
@@ -176,6 +177,59 @@ export function parseReads(value: string, config: HarnessConfig, self: string): 
 }
 
 /** Sets one key of one agent: replaces its value (keeping the comment after it) or adds the line after the block's last key. */
+/**
+ * Splits a command-line flags string into arguments for `tool_args`: whitespace-separated tokens, supporting single and
+ * double quotes (and backslash escapes inside double quotes). Empty text or "none" returns [].
+ */
+export function parseToolArgs(value: string): readonly string[] {
+	const trimmed = value.trim();
+	if (trimmed === "" || /^none$/i.test(trimmed)) return [];
+	const out: string[] = [];
+	let current = "";
+	let token = false;
+	let quote: "'" | '"' | undefined;
+	for (let i = 0; i < trimmed.length; i++) {
+		const ch = trimmed[i] as string;
+		if (quote === "'") {
+			if (ch === "'") quote = undefined;
+			else current += ch;
+			continue;
+		}
+		if (quote === '"') {
+			if (ch === '"') quote = undefined;
+			else if (ch === "\\" && i + 1 < trimmed.length) {
+				i++;
+				current += trimmed[i] as string;
+			} else current += ch;
+			continue;
+		}
+		if (/\s/.test(ch)) {
+			if (token) {
+				out.push(current);
+				current = "";
+				token = false;
+			}
+			continue;
+		}
+		token = true;
+		if (ch === "'" || ch === '"') quote = ch;
+		else if (ch === "\\" && i + 1 < trimmed.length) {
+			i++;
+			current += trimmed[i] as string;
+		} else current += ch;
+	}
+	if (quote !== undefined) throw new ConfigError("tool_args has an unclosed quote.");
+	if (token) out.push(current);
+	if (out.some((arg) => arg === "" || /\p{Cc}/u.test(arg))) throw new ConfigError("tool_args must contain non-empty strings with no control characters.");
+	return out;
+}
+
+/** Formats `tool_args` back into a single editable line, quoting any token that holds spaces or quotes. */
+export function formatToolArgs(args: readonly string[] | undefined): string {
+	if (args === undefined || args.length === 0) return "";
+	return args.map((arg) => (/[\s"'\\]/.test(arg) ? JSON.stringify(arg) : arg)).join(" ");
+}
+
 export function setAgentKey(text: string, configDir: string, agent: string, key: EditableKey, value: ConfigValue): string {
 	const cr = text.includes("\r\n") ? "\r" : "";
 	// Edit as if the file ended with a newline; take it off again at the end when it did not.
@@ -188,7 +242,7 @@ export function setAgentKey(text: string, configDir: string, agent: string, key:
 	while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
 	const clear =
 		(value === "" && (key === "launcher" || key === "ori_model" || key === "remote" || key === "folder")) ||
-		(key === "reads" && Array.isArray(value) && value.length === 0) ||
+		((key === "reads" || key === "tool_args") && Array.isArray(value) && value.length === 0) ||
 		(key === "guard" && value === "on");
 	const written = tomlValue(value);
 	const keyLine = new RegExp(`^(\\s*)${key}(\\s*=\\s*)(.*)$`);
@@ -203,7 +257,7 @@ export function setAgentKey(text: string, configDir: string, agent: string, key:
 		if (/^\s*[A-Za-z0-9_"'-]+\s*=/.test(bare)) lastKey = i;
 		const m = keyLine.exec(bare);
 		if (m === null) continue;
-		const array = key === "reads" && m[3].startsWith("[") ? arrayEnd(m[3]) : -1;
+		const array = (key === "reads" || key === "tool_args") && m[3].startsWith("[") ? arrayEnd(m[3]) : -1;
 		if (array === -1 && /^("""|'''|\[|\{)/.test(m[3])) throw new ConfigError(`agents.${agent}.${key} spans several lines or is not a single value; change it by hand.`);
 		if (clear) {
 			const comment = (array === -1 ? splitValue(m[3]).tail : m[3].slice(array)).trimStart();
@@ -239,6 +293,7 @@ export function addAgent(text: string, configDir: string, agent: NewAgent): stri
 		...(agent.compactAt === undefined ? {} : { compact_at: agent.compactAt }),
 		...(agent.reads === undefined || agent.reads.length === 0 ? {} : { reads: agent.reads }),
 		...(agent.guard === undefined || agent.guard === "on" ? {} : { guard: agent.guard }),
+		...(agent.toolArgs === undefined || agent.toolArgs.length === 0 ? {} : { tool_args: agent.toolArgs }),
 	};
 	const block = [`[agents.${agent.name}]`, ...Object.entries(table).map(([key, value]) => `${key} = ${tomlValue(value)}`)].join(eol);
 	const sep = text === "" ? "" : text.endsWith("\n") ? eol : eol + eol;

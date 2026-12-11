@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parse } from "smol-toml";
 import { afterEach, describe, expect, it } from "vitest";
 import { ConfigError, parseConfig, readBy } from "../../src/agent/config.ts";
-import { addAgent, addRemote, removeRemote, archiveAgent, configWritable, editConfigFile, newConfigText, parseReads, renameAgent, saveConfigText, setAgentKey } from "../../src/agent/config-edit.ts";
+import { addAgent, addRemote, removeRemote, archiveAgent, configWritable, editConfigFile, formatToolArgs, newConfigText, parseReads, parseToolArgs, renameAgent, saveConfigText, setAgentKey } from "../../src/agent/config-edit.ts";
 import { tempDir } from "./support.ts";
 
 const dirs: string[] = [];
@@ -452,5 +452,30 @@ describe("guard", () => {
 		const withOn = addAgent(TEXT, "/c", { name: "Dune", folder: "/w/dune", tool: "pi", compactorModel: "openai/gpt-6.1-sol", compactorThinking: "low", guard: "on" });
 		expect(withOn.slice(withOn.indexOf("[agents.Dune]"))).not.toContain("guard =");
 		expect(parseConfig(withOn, "/c").agents.get("Dune")?.guard).toBe("on");
+	});
+});
+
+describe("tool_args", () => {
+	const TEXT = `# agents\n[agents.Atlas]\nfolder = "/w/atlas"\ncompactor_model = "openai/gpt-6.1-sol"\n\n[agents.Birch]\ncompactor_model = "openai/gpt-6.1-sol"\ntool_args = ["--flag"] # saved\n`;
+
+	it("parseToolArgs and formatToolArgs round-trip flags including quoted arguments", () => {
+		expect(parseToolArgs("")).toEqual([]);
+		expect(parseToolArgs("   ")).toEqual([]);
+		expect(parseToolArgs("--dangerously-skip-permissions --model 'fast one'")).toEqual(["--dangerously-skip-permissions", "--model", "fast one"]);
+		expect(parseToolArgs('--note "a \\"b\\""')).toEqual(["--note", 'a "b"']);
+		expect(() => parseToolArgs("--model 'unclosed")).toThrow(/unclosed quote/i);
+		expect(formatToolArgs(["--dangerously-skip-permissions", "--model", "fast one"])).toBe('--dangerously-skip-permissions --model "fast one"');
+		expect(formatToolArgs([])).toBe("");
+	});
+
+	it("setAgentKey sets tool_args and removes it when cleared with an empty list", () => {
+		const added = setAgentKey(TEXT, "/c", "Atlas", "tool_args", ["--dangerously-skip-permissions"]);
+		expect(added).toContain('tool_args = ["--dangerously-skip-permissions"]');
+		expect(parseConfig(added, "/c").agents.get("Atlas")?.toolArgs).toEqual(["--dangerously-skip-permissions"]);
+
+		const cleared = setAgentKey(TEXT, "/c", "Birch", "tool_args", []);
+		expect(cleared).not.toContain("tool_args =");
+		expect(cleared).toContain("# saved\n");
+		expect(parseConfig(cleared, "/c").agents.get("Birch")?.toolArgs).toBeUndefined();
 	});
 });

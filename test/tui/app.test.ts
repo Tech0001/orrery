@@ -118,7 +118,7 @@ describe("the App and the Agents page", () => {
 		expect(text).toContain("Folder");
 		expect(text).toContain("/w/alpha");
 		expect(text).toContain("stopped: unknown model x/y");
-		expect(text).toContain("(default: press C to change)");
+		expect(text).toContain("(default: press S to change)");
 		expect(text).toContain("all agents");
 		keys(app, ESC);
 		expect(screen(app)).toContain("Summaries");
@@ -400,28 +400,28 @@ describe("sorting the Agents list with s", () => {
 	it("cycles config order, name, last message and needs-attention-first, and back", () => {
 		const app = makeApp(fakeDeps({}, agents), [agentsPage]);
 		expect(drawn(app)).toEqual(["Alpha", "Zed", "Mid", "Bravo", "echo", "Kappa"]);
-		expect(hint(app)).toContain("s sort: config");
-		keys(app, "s");
+		expect(screen(app)).toContain("Sort: config (v)");
+		keys(app, "v");
 		expect(drawn(app)).toEqual(["Alpha", "Bravo", "echo", "Kappa", "Mid", "Zed"]);
-		expect(hint(app)).toContain("s sort: name");
-		keys(app, "s");
+		expect(screen(app)).toContain("Sort: name (v)");
+		keys(app, "v");
 		expect(drawn(app)).toEqual(["Mid", "Alpha", "Kappa", "Zed", "echo", "Bravo"]);
-		expect(hint(app)).toContain("s sort: last msg");
-		keys(app, "s");
+		expect(screen(app)).toContain("Sort: last msg (v)");
+		keys(app, "v");
 		expect(drawn(app)).toEqual(["Kappa", "Zed", "Mid", "echo", "Alpha", "Bravo"]);
-		expect(hint(app)).toContain("s sort: attention");
-		keys(app, "s");
+		expect(screen(app)).toContain("Sort: attention (v)");
+		keys(app, "v");
 		expect(drawn(app)).toEqual(names);
-		expect(hint(app)).toContain("s sort: config");
+		expect(screen(app)).toContain("Sort: config (v)");
 	});
 
 	it("keeps the selection on the same agent, and the order across refreshes", () => {
 		const app = makeApp(fakeDeps({}, agents), [agentsPage]);
 		keys(app, DOWN, DOWN);
 		expect(screen(app)).toMatch(/› Mid/);
-		keys(app, "s");
+		keys(app, "v");
 		expect(screen(app)).toMatch(/› Mid/);
-		keys(app, "s");
+		keys(app, "v");
 		expect(screen(app)).toMatch(/› Mid/);
 		app.refresh();
 		expect(drawn(app)[0]).toBe("Mid");
@@ -431,39 +431,39 @@ describe("sorting the Agents list with s", () => {
 
 	it("sorts what the filter leaves", () => {
 		const app = makeApp(fakeDeps({}, agents), [agentsPage]);
-		keys(app, "s", "s", "/", "a", ENTER);
+		keys(app, "v", "v", "/", "a", ENTER);
 		expect(drawn(app)).toEqual(["Alpha", "Kappa", "Bravo"]);
 		keys(app, DOWN);
 		expect(screen(app)).toMatch(/› Kappa/);
-		keys(app, "s");
+		keys(app, "v");
 		expect(drawn(app)).toEqual(["Kappa", "Alpha", "Bravo"]);
 		expect(screen(app)).toMatch(/› Kappa/);
 	});
 
-	it("names the keys that open, show, edit instructions and change settings, in the list and on an agent's page", () => {
+	it("names the keys that open, continue, open with, change settings, and show actions, in the list and on an agent's page", () => {
 		const app = makeApp(fakeDeps({}, agents), [agentsPage]);
-		expect(hint(app)).toMatch(/^Enter open · i details · N new · M model · E instructions · C settings · s sort: config/);
+		expect(hint(app)).toMatch(/^Enter open · c continue · o open with · s settings · Space actions · i details · n new/);
 		keys(app, "i");
-		expect(hint(app)).toMatch(/^Esc back · Enter open · U continue · M model · E instructions · C settings · B browse · R rename · A archive/);
+		expect(hint(app)).toMatch(/^Esc back · Enter open · c continue · o open with · s settings · Space actions · m model · e instructions/);
 	});
 
 	it("fits its hint and every line in the window", () => {
 		const app = makeApp(fakeDeps({}, agents), [agentsPage]);
-		keys(app, "s", "s", "s");
+		keys(app, "v", "v", "v");
 		for (const width of [60, 100, 120]) for (const line of app.render(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 		expect(app.render(120).at(-1)?.trimEnd().endsWith("q quit")).toBe(true);
 	});
 });
 
 describe("the help screen", () => {
-	it("lists the Agents page's A archive and s sort", () => {
+	it("lists the Agents page's updated shortcuts", () => {
 		const app = makeApp(fakeDeps(), [agentsPage]);
 		keys(app, "?");
 		const text = screen(app);
-		expect(text).toContain("A archive");
-		expect(text).toMatch(/s sort \(config, name, last message, needs attention\)/);
+		expect(text).toContain("a archive");
+		expect(text).toContain("v sort");
 		expect(text).toContain("Enter        open ");
-		expect(text).toContain("Agents:  Enter or L open · U continue last session · i details · N new agent · M summary model · E instructions");
+		expect(text).toContain("Agents:  Enter open · c continue last session (u also works) · o open with… · s settings · Space actions");
 		for (const width of [60, 120]) for (const line of app.render(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 	});
 });

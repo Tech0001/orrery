@@ -5,15 +5,17 @@
 
 import { join } from "node:path";
 import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { formatToolArgs } from "../../agent/config-edit.ts";
 import { type AgentTool, readBy } from "../../agent/config.ts";
 import { ago, type AgentRow, summaryText, TOOL_LABELS, toolLabel } from "../../agent/overview.ts";
+import { shortHome } from "../../agent/tools.ts";
 import { needsRestart } from "../../install/update.ts";
 import { safeText } from "../../agent/source-labels.ts";
 import { localIso } from "../../memory/index.ts";
 import type { UsageRow } from "../../memory/types.ts";
 import type { App, Page } from "../app.ts";
 import { type Column, compactCount, fit, renderTable } from "../table.ts";
-import { archiveAgentAction, browseAgent, chooseSummaryModel, editAgent, editInstructions, guardText, launchAgent, readsText, renameAgentAction } from "./agent-actions.ts";
+import { archiveAgentAction, browseAgent, chooseSummaryModel, editAgent, editInstructions, guardText, launchAgent, openActionsMenu, openAgentWith, readsText, renameAgentAction, toolArgsText } from "./agent-actions.ts";
 import { newAgent } from "./new-agent.ts";
 
 /**
@@ -144,7 +146,12 @@ function instructionsNote(row: AgentRow): string {
 }
 
 /** The state cell: the agent's state and remote, a restart marker, a note on its instructions, and its memory build. */
-const stateText = (row: AgentRow, installed?: string) => `${remoteState(row, installed)}${instructionsNote(row)}${row.building === undefined ? "" : ` · ${row.building}`}`;
+/** What the state cell adds when the agent's guard is relaxed. */
+function guardNote(row: AgentRow): string {
+	return row.guard === "orrery-only" || row.guard === "off" ? ` · guard: ${row.guard}` : "";
+}
+
+const stateText = (row: AgentRow, installed?: string) => `${remoteState(row, installed)}${guardNote(row)}${instructionsNote(row)}${row.building === undefined ? "" : ` · ${row.building}`}`;
 
 function cells(row: AgentRow, now: number, withRemotes: boolean, installed?: string): string[] {
 	return [
@@ -208,7 +215,8 @@ function detailLines(app: App, row: AgentRow, width: number): string[] {
 		...field("Folder", row.folder === undefined ? "none (it opens wherever it is opened)" : safeText(row.folder)),
 		...field("Instructions", instructionsField(row)),
 		...field("Data folder", safeText(row.dataDir)),
-		...field("Tool", row.unknownTool !== undefined ? `unknown tool "${safeText(row.unknownTool)}": a typo, or set by a newer Orrery. Set the tool with C, or update Orrery to open ${row.name} in it` : row.toolSet ? TOOL_LABELS[row.tool] : `${TOOL_LABELS[row.tool]} (default: press C to change)`),
+		...field("Tool", row.unknownTool !== undefined ? `unknown tool "${safeText(row.unknownTool)}": a typo, or set by a newer Orrery. Set the tool with S, or update Orrery to open ${row.name} in it` : row.toolSet ? TOOL_LABELS[row.tool] : `${TOOL_LABELS[row.tool]} (default: press S to change)`),
+		...field("Launch flags", toolArgsText(row.toolArgs)),
 		...field("Launcher", row.launcher === "ori" ? `Ori${row.oriModel === undefined ? "" : ` (model ${safeText(row.oriModel)})`}` : "Direct"),
 		...(row.remote !== undefined || (app.config?.remotes.size ?? 0) > 0 ? field("Memory home", row.remote ?? "local") : []),
 		...field("Memory", row.hasMemory ? `${row.messages} messages, ${row.summaries} summaries, view ${kb(row.viewBytes)}/${kb(row.viewBudget)} KB` : "no memory yet"),
@@ -223,7 +231,7 @@ function detailLines(app: App, row: AgentRow, width: number): string[] {
 		...field("Last backup", backup.text).map((line) => (backup.stale ? theme.yellow(line) : line)),
 		...field("Tokens, 7 days", usage ?? "—"),
 		"",
-		theme.dim(fit("Enter or L open · U continue · M model · E instructions · C settings · B browse · R rename · A archive · Esc back", width)),
+		theme.dim(fit("Enter open · c continue · o open with · s settings · Space actions · m model · e instructions · b browse · Esc back", width)),
 	];
 }
 
@@ -257,12 +265,26 @@ function showDetails(app: App): void {
 	pageUsage.set(app, usage);
 }
 
+/** Compact 4-line inspector strip for the selected agent on desktop terminals (hidden on narrow/short windows). */
+function inspectorLines(app: App, row: AgentRow, width: number): string[] {
+	const { theme } = app.deps;
+	const flags = formatToolArgs(row.toolArgs);
+	const tool = `${toolLabel(row)}${flags === "" ? "" : ` (${safeText(flags)})`}`;
+	const folder = row.folder === undefined ? "none" : safeText(shortHome(row.folder));
+	const backup = row.lastBackup ?? (row.hasMemory ? "never" : "—");
+	const line1 = `${theme.bold(safeText(row.name))} · ${tool} · guard: ${guardText(row.guard)} · reads: ${readsText(row.reads)}`;
+	const line2 = `Folder: ${folder} · Model: ${tableModelId(row.summaryModel.ref)} ${row.summaryModel.thinking} · Backup: ${backup}`;
+	const line3 = `Instructions: ${row.instructions} · Sort: ${orderOf(app)} (v)`;
+	return [theme.dim("─".repeat(width)), fit(line1, width), theme.dim(fit(line2, width)), theme.dim(fit(line3, width))];
+}
+
 export const agentsPage: Page = {
 	id: "agents",
 	title: "Agents",
-	// Short words, so the order and "q quit" still fit at 120 columns: the list leaves B and A to the agent's page and ?.
 	hints: (app) =>
-		app.detail !== undefined ? "Esc back · Enter open · U continue · M model · E instructions · C settings · B browse · R rename · A archive" : `Enter open · i details · N new · M model · E instructions · C settings · s sort: ${orderOf(app)}`,
+		app.detail !== undefined
+			? "Esc back · Enter open · c continue · o open with · s settings · Space actions · m model · e instructions"
+			: "Enter open · c continue · o open with · s settings · Space actions · i details · n new",
 	refresh(app) {
 		// An agent taken out of the config closes its page.
 		if (app.detail !== undefined && !app.agents.some((r) => r.name === app.detail)) app.detail = undefined;
@@ -282,7 +304,7 @@ export const agentsPage: Page = {
 		// Borrow six columns from summaries only when a launcher needs the wider tool cell.
 		let columns = rows.some((r) => r.launcher === "ori") ? baseColumns.map((c) => c.title === "Tool" ? { ...c, width: 12 } : c.title === "Summaries" ? { ...c, width: c.width - 6 } : c) : [...baseColumns];
 		const installed = app.installed;
-		if (rows.some((r) => r.remote !== undefined || restartText(r, installed) !== "" || instructionsNote(r) !== "" || r.building !== undefined)) {
+		if (rows.some((r) => r.remote !== undefined || restartText(r, installed) !== "" || guardNote(r) !== "" || instructionsNote(r) !== "" || r.building !== undefined)) {
 			// From 90 columns the restart marker always fits whole ("working · on 0.6.0-219a227, restart for 0.6.1"); notes after it may be cut at 42.
 			const restart = Math.max(0, ...rows.map((r) => (restartText(r, installed) === "" ? 0 : remoteState(r, installed).length)));
 			const stateCap = width < 50 ? 12 : width < 90 ? 24 : Math.max(42, restart);
@@ -290,9 +312,12 @@ export const agentsPage: Page = {
 			const memoryWidth = Math.max(6, Math.min(12, Math.max(...rows.map((r) => (r.remote ?? "local").length))));
 			columns = columns.map((c) => c.title === "State" ? { ...c, width: stateWidth } : c.title === "Memory" ? { ...c, width: memoryWidth } : c.title === "Summaries" ? { ...c, drop: 4 } : c.title === "Msgs" ? { ...c, drop: 5 } : c);
 		}
-		return renderTable(columns, rows.map((r) => cells(r, now, withRemotes, installed)), width, {
+		const selected = rows[app.sel()];
+		const showInspector = selected !== undefined && width >= 80 && height >= 18;
+		const tableHeight = showInspector ? height - 4 : height;
+		const table = renderTable(columns, rows.map((r) => cells(r, now, withRemotes, installed)), width, {
 			selected: app.sel(),
-			height,
+			height: tableHeight,
 			theme,
 			rowStyle: (i) => {
 				const row = rows[i];
@@ -302,6 +327,9 @@ export const agentsPage: Page = {
 				return row.state === "closed" || row.summary.state === "waiting" ? theme.dim : undefined;
 			},
 		});
+		if (!showInspector) return table;
+		const padded = [...table.slice(0, tableHeight), ...Array.from({ length: Math.max(0, tableHeight - table.length) }, () => " ".repeat(width))];
+		return [...padded, ...inspectorLines(app, selected, width)];
 	},
 	enter(app) {
 		launchAgent(app, selectedAgent(app));
@@ -314,12 +342,26 @@ export const agentsPage: Page = {
 	},
 	key(app, data) {
 		const row = selectedAgent(app);
+		if (data === " ") {
+			openActionsMenu(app, row, {
+				...(app.detail === undefined ? { onDetails: () => showDetails(app), onSort: () => nextOrder(app), sortLabel: orderOf(app) } : {}),
+				onNew: () => newAgent(app),
+			});
+			return true;
+		}
 		switch (data.toLowerCase()) {
 			case "l":
 				launchAgent(app, row);
 				return true;
+			case "c":
 			case "u":
 				launchAgent(app, row, { continue: true });
+				return true;
+			case "o":
+				openAgentWith(app, row);
+				return true;
+			case "s":
+				editAgent(app, row);
 				return true;
 			case "i":
 				if (app.detail !== undefined) return false;
@@ -334,9 +376,6 @@ export const agentsPage: Page = {
 			case "e":
 				editInstructions(app, row);
 				return true;
-			case "c":
-				editAgent(app, row);
-				return true;
 			case "b":
 				browseAgent(app, row);
 				return true;
@@ -346,7 +385,7 @@ export const agentsPage: Page = {
 			case "r":
 				renameAgentAction(app, row);
 				return true;
-			case "s":
+			case "v":
 				if (app.detail !== undefined) return false;
 				nextOrder(app);
 				return true;
