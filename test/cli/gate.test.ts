@@ -172,11 +172,11 @@ describe("the CLI gate (spec 2026-10-18-agent-permissions §3)", () => {
 			expect(gate(t, argv).inside, argv.join(" ")).toEqual(ATLAS);
 		}
 		expect(gate(t, ["browse", "."], { open: true }).inside).toEqual(ATLAS);
-		const fix = "Atlas may not read Cedar. Allow it in the TUI (C, Reads) or with: orrery agent set Atlas --reads Birch,Cedar";
+		const fix = "Atlas may not read Cedar. Allow it in the TUI (S, Reads) or with: orrery agent set Atlas --reads Birch,Cedar";
 		for (const argv of [["status", "Cedar"], ["usage", "Cedar"], ["browse", "Cedar"], ["browse", "cedar"]]) expect(refusal(() => gate(t, argv)), argv.join(" ")).toBe(fix);
 		// With no reads at all, the fix names the one agent.
 		const birch: Inside = { ...ATLAS, agent: "Birch" };
-		expect(refusal(() => gate(t, ["status", "Atlas"], {}, birch))).toBe("Birch may not read Atlas. Allow it in the TUI (C, Reads) or with: orrery agent set Birch --reads Atlas");
+		expect(refusal(() => gate(t, ["status", "Atlas"], {}, birch))).toBe("Birch may not read Atlas. Allow it in the TUI (S, Reads) or with: orrery agent set Birch --reads Atlas");
 		// A name the config lacks is the command's own error to give.
 		expect(gate(t, ["status", "Nobody"]).inside).toEqual(ATLAS);
 	});
@@ -374,7 +374,7 @@ describe("the CLI gate (spec 2026-10-18-agent-permissions §3)", () => {
 		// The real one, named or by ORRERY_CONFIG: its reads decide, and it is the config the command gets.
 		for (const values of [{ config: t.configPath }, {}]) {
 			const env = "config" in values ? t.env : { ...t.env, ORRERY_CONFIG: t.configPath };
-			expect(refusal(() => gateCommand("browse", ["browse", "Cedar"], values, env))).toBe("Atlas may not read Cedar. Allow it in the TUI (C, Reads) or with: orrery agent set Atlas --reads Birch,Cedar");
+			expect(refusal(() => gateCommand("browse", ["browse", "Cedar"], values, env))).toBe("Atlas may not read Cedar. Allow it in the TUI (S, Reads) or with: orrery agent set Atlas --reads Birch,Cedar");
 			expect(gateCommand("browse", ["browse", "Birch"], values, env).config?.agents.get("Atlas")?.reads).toEqual(["Birch"]);
 		}
 		// Outside the session --config works as it always has.

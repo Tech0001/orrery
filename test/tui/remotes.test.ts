@@ -211,7 +211,7 @@ describe("memory home and remote dialogs", () => {
 		await RemoteSession.push({ agent: "Atlas", agentDir, storage, key, holder: peer, report: () => {}, settings: agentSettings(agent) });
 		saveRemoteSecret(loadConfig(path), "home", { key: keyToCode(key), token: "token" }); setStorageForTests(() => storage);
 		const { app } = setup();
-		keys(app, "C"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
+		keys(app, "s"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
 		await answer(app, "Memory home", ...typed("local"), ENTER); await app.idle();
 		expect(loadConfig(path).agents.get("Atlas")?.remote).toBeUndefined();
 		expect(readFileSync(path, "utf8")).toContain("# keep this");
@@ -226,7 +226,7 @@ describe("memory home and remote dialogs", () => {
 		saveRemoteSecret(loadConfig(path), "home", { key: keyToCode(key), token: "token" }); setStorageForTests(() => storage);
 		const store = MemoryStore.open(join(agent.dir, "memory.sqlite")); store.append("user", "my local memory"); store.close();
 		const { app } = setup();
-		keys(app, "C"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
+		keys(app, "s"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
 		await answer(app, "Memory home", ...typed("home"), ENTER); await app.idle();
 		expect(loadConfig(path).agents.get("Atlas")?.remote).toBe("home");
 		expect((await remoteAgentSettings(storage, key, "Atlas")).settings.compactorModel).toBe("openai/gpt-6.1-sol");
@@ -238,7 +238,7 @@ describe("memory home and remote dialogs", () => {
 	it("C refuses moving between two remotes and leaves the config alone", async () => {
 		writeFileSync(path, `${readFileSync(path, "utf8")}\n[remotes.other]\nkind = "cloudflare"\nurl = "https://other.example.com"\n`);
 		const before = readFileSync(path, "utf8"); const { app } = setup();
-		keys(app, "C"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
+		keys(app, "s"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
 		await answer(app, "Memory home", ...typed("other"), ENTER); await app.idle();
 		expect(screen(app)).toContain("make it local first"); expect(readFileSync(path, "utf8")).toBe(before);
 	});
@@ -249,7 +249,7 @@ describe("memory home and remote dialogs", () => {
 		storage.fetch = async () => { throw new RemoteError("unreachable", "offline"); };
 		storage.snapshot = async () => { throw new RemoteError("unreachable", "offline"); };
 		const before = readFileSync(path, "utf8"); const { app } = setup();
-		keys(app, "C"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
+		keys(app, "s"); await answer(app, "change which setting", ...typed("Memory home"), ENTER);
 		await answer(app, "Memory home", ...typed(target), ENTER); await app.idle();
 		expect(screen(app)).toContain("offline"); expect(readFileSync(path, "utf8")).toBe(before);
 	});

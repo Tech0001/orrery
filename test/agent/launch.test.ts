@@ -102,7 +102,7 @@ describe("launchPlan and runTool", () => {
 	it("blocks when the tool is not on PATH, and offers to create a missing folder", () => {
 		const { config, row, env, ws } = setup("pi");
 		const noTools = checkTools({ root: orreryRoot(), env: { ...env, PATH: "/nonexistent" } });
-		expect(launchPlan(config, row, noTools).blocked).toBe('pi is not on PATH (looked for "pi"). Get it at https://pi.dev, or change the agent\'s tool with C.');
+		expect(launchPlan(config, row, noTools).blocked).toBe('pi is not on PATH (looked for "pi"). Get it at https://pi.dev, or change the agent\'s tool with S.');
 		const gone = { ...row, folder: join(ws, "missing") };
 		const plan = launchPlan(config, gone, checkTools({ root: orreryRoot(), env }));
 		expect(plan.steps[0]).toEqual({ text: `The folder ${gone.folder} does not exist. Create it?`, confirm: true, fix: "create-folder" });
@@ -186,7 +186,7 @@ describe("launchPlan and runTool", () => {
 	it("blocks when OMP is not on PATH, and names OMP when an agent is open in it", () => {
 		const { config, row, env } = setup("omp");
 		const noTools = checkTools({ root: orreryRoot(), env: { ...env, PATH: "/nonexistent" } });
-		expect(launchPlan(config, row, noTools).blocked).toBe('OMP is not on PATH (looked for "omp"). Get it at https://omp.sh, or change the agent\'s tool with C.');
+		expect(launchPlan(config, row, noTools).blocked).toBe('OMP is not on PATH (looked for "omp"). Get it at https://omp.sh, or change the agent\'s tool with S.');
 		const codex = setup("codex");
 		const open = { ...codex.row, state: "open" as const, openIn: "omp" as const };
 		expect(launchPlan(codex.config, open, codex.tools).steps[0]).toEqual({ text: "A is already open in OMP. A second session won't record. Launch anyway?", confirm: true, asAgent: true });
@@ -1099,7 +1099,7 @@ describe("OpenCode launch plans", () => {
 	});
 });
 
-describe("continue option (-c / --continue and TUI U)", () => {
+describe("continue option (-c / --continue and TUI c) and per-agent tool_args", () => {
 	it("prepends --continue (or resume --last for Codex) unless already resuming", () => {
 		const agy = setup("antigravity");
 		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, continue: true }).args).toEqual(["--continue"]);
@@ -1112,5 +1112,16 @@ describe("continue option (-c / --continue and TUI U)", () => {
 		expect(codexPlan.blocked).toBeUndefined();
 		expect(codexPlan.args.slice(0, 2)).toEqual(["--no-daemon", "resume"]);
 		expect(codexPlan.args.at(-1)).toBe("--last");
+	});
+
+	it("prepends configured tool_args for the agent's own tool, respects replaceArgs, and does not leak to one-off --tool overrides", () => {
+		const agy = setup("antigravity", undefined, 'tool_args = ["--dangerously-skip-permissions"]\n');
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env }).args).toEqual(["--dangerously-skip-permissions"]);
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, continue: true }).args).toEqual(["--continue", "--dangerously-skip-permissions"]);
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, args: ["--model", "m"] }).args).toEqual(["--dangerously-skip-permissions", "--model", "m"]);
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, args: ["--only"], replaceArgs: true }).args).toEqual(["--only"]);
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, continue: true, args: [], replaceArgs: true }).args).toEqual(["--continue"]);
+		// One-off tool override does not carry the configured tool's flags over to another CLI.
+		expect(launchPlan(agy.config, agy.row, agy.tools, { env: agy.env, tool: "pi", continue: true }).args).toEqual(["--continue"]);
 	});
 });

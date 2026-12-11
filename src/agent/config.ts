@@ -111,6 +111,8 @@ export interface AgentConfig {
 	readonly reads: readonly string[];
 	/** Absent in older callers means "on". Parsed configs always supply the default. */
 	readonly guard?: AgentGuardMode;
+	/** Default extra CLI arguments passed when launching this agent in its configured tool (tool_args). */
+	readonly toolArgs?: readonly string[];
 	/** The remote holding this agent's memory; absent = this machine only. */
 	readonly remote?: string;
 }
@@ -480,6 +482,11 @@ export function parseConfig(text: string, configDir: string): HarnessConfig {
 		if (!Array.isArray(reads) || reads.some((r) => typeof r !== "string")) throw new ConfigError(`${where}.reads must be an array of agent names or ["*"]`);
 		const guardRaw = str(t, "guard", where, "on");
 		if (!knownGuardMode(guardRaw)) throw new ConfigError(guardModeProblem(where));
+		const rawToolArgs = t.tool_args;
+		if (rawToolArgs !== undefined && (!Array.isArray(rawToolArgs) || rawToolArgs.some((a) => typeof a !== "string" || a === "" || /\p{Cc}/u.test(a)))) {
+			throw new ConfigError(`${where}.tool_args must be an array of non-empty strings with no control characters`);
+		}
+		const toolArgs = rawToolArgs as string[] | undefined;
 		const contextBytes = t.compactor_context_bytes === undefined ? undefined : int(t, "compactor_context_bytes", where);
 		if (contextBytes !== undefined && contextBytes < 2000) throw new ConfigError(`${where}.compactor_context_bytes must be at least 2000`);
 		const remote = optStr(t, "remote", where);
@@ -507,6 +514,7 @@ export function parseConfig(text: string, configDir: string): HarnessConfig {
 			memory: memoryOverrides(t, where),
 			reads: reads as string[],
 			guard: guardRaw,
+			...(toolArgs === undefined || toolArgs.length === 0 ? {} : { toolArgs }),
 			...(remote === undefined ? {} : { remote }),
 		});
 	}

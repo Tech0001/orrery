@@ -126,6 +126,22 @@ describe("orrery agent", () => {
 		expect(bad.status).toBe(1);
 		expect(bad.stderr).toContain("agents.A.guard must be one of on, orrery-only, off");
 	});
+
+	it("sets and clears per-agent launch flags with --tool-args", () => {
+		const dir = tempDir("orrery-agent-cli-");
+		dirs.push(dir);
+		const config = join(dir, "config.toml");
+		writeFileSync(config, `[agents.A]\nfolder = "/w"\ncompactor_model = "a/b"\n`);
+		const set = orrery(["agent", "set", "A", "--tool-args", "--dangerously-skip-permissions --model 'fast one'"], { ORRERY_CONFIG: config });
+		expect(set.status).toBe(0);
+		expect(set.stdout).toContain("Set agents.A.tool_args = --dangerously-skip-permissions --model");
+		expect(readFileSync(config, "utf8")).toContain('tool_args = ["--dangerously-skip-permissions", "--model", "fast one"]');
+
+		const cleared = orrery(["agent", "set", "A", "--tool-args", "none"], { ORRERY_CONFIG: config });
+		expect(cleared.status).toBe(0);
+		expect(cleared.stdout).toBe("Set agents.A.tool_args = none. It applies when A next opens.\n");
+		expect(readFileSync(config, "utf8")).not.toContain("tool_args =");
+	});
 });
 
 describe("orrery agent rename", () => {

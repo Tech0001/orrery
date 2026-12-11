@@ -102,7 +102,7 @@ describe("orrery agent", () => {
 	it("an agent whose tool this Orrery doesn't know (a typo, or a newer Orrery set it) is refused before anything runs, whatever --tool says; status lists it, and the other agents open as ever", () => {
 		const s = scene();
 		writeFileSync(s.config, `${readFileSync(s.config, "utf8").replace('tool = "pi"', 'tool = "loom"')}[agents.Birch]\nfolder = ${JSON.stringify(s.elsewhere)}\ntool = "pi"\ncompactor_model = "openai/gpt-6.1-sol"\n`);
-		const refused = 'Atlas is set up for an unknown tool "loom": a typo, or set by a newer Orrery. Set its tool (C in the TUI, or orrery agent set Atlas --tool T), or update Orrery (orrery update). Nothing was run.';
+		const refused = 'Atlas is set up for an unknown tool "loom": a typo, or set by a newer Orrery. Set its tool (S in the TUI, or orrery agent set Atlas --tool T), or update Orrery (orrery update). Nothing was run.';
 		for (const args of [[], ["--tool", "pi"]]) {
 			const r = orrery(s.env, s.elsewhere, "agent", "Atlas", "--yes", ...args);
 			expect(r.status, args.join(" ")).toBe(1);
