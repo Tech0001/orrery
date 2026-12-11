@@ -612,8 +612,11 @@ export function preToolUse(input: HookInput, ctx: HookContext): object | undefin
 		const home = ctx.home ?? homedir();
 		const cwd = typeof input.cwd === "string" ? input.cwd : projectDir;
 		// The tool names are Claude Code's own (ClaudeGuardOptions.claudeTools: its Workflow carries no command line).
+		if (pick.kind === "agent" && pick.agent.guard === "off") return undefined;
 		if (plainHere(pick, ctx.config, projectDir)) {
 			reason = claudeGuard(input.tool_name, toolInput, { ...plainGuardOptions(ctx.config, ctx.env, home, projectDir, cwd, ctx.configFile), claudeTools: true });
+		} else if (pick.kind === "agent" && pick.agent.guard === "orrery-only") {
+			reason = claudeGuard(input.tool_name, toolInput, { ...plainGuardOptions(ctx.config, ctx.env, home, projectDir, cwd, ctx.configFile, pick.agent), claudeTools: true });
 		} else {
 			// The session's write rules, and Claude Code's own state (claudeStateRoots).
 			const rules = writeRules(pick, ctx.config, projectDir);

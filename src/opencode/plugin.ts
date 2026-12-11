@@ -686,10 +686,15 @@ class OrreryInOpenCode {
 			this.#guard.decide({ blind: "OpenCode did not say which folder this session works in, so no call can be checked; nothing was run." });
 			return;
 		}
+		if (nested === undefined && agent?.guard === "off") {
+			this.#guard.decide({ off: true });
+			return;
+		}
 		try {
 			const configFile = this.#options.config === undefined ? resolve(defaultConfigPath(env)) : undefined;
 			const rules = nested === undefined ? undefined : nestedRules(config, nested.agent, this.#directory);
-			this.#guard.decide({ options: openCodeGuardOptions(config, agent, this.#directory, { env, ...(configFile === undefined ? {} : { configFile }), ...(rules === undefined ? {} : { rules }) }) });
+			const orreryOnly = nested === undefined && agent?.guard === "orrery-only";
+			this.#guard.decide({ options: openCodeGuardOptions(config, agent, this.#directory, { env, ...(configFile === undefined ? {} : { configFile }), ...(rules === undefined ? {} : { rules }), ...(orreryOnly ? { orreryOnly: true } : {}) }) });
 		} catch (error) {
 			this.#guard.decide({ blind: `the guard's rules could not be made (${firstLine(error)}), so no call can be checked; nothing was run.` });
 		}

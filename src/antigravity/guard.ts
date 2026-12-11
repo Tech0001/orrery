@@ -224,9 +224,16 @@ export function runAgyGuard(stdin: string | undefined, ctx: AgyGuardContext): st
 		const session = typeof parsed.conversationId === "string" ? parsed.conversationId : undefined;
 		const rules = sessionRules(ctx, cwd, session);
 		const home = ctx.home ?? homedir();
-		const options = rules.plain ? plainGuardOptions(ctx.config, ctx.env, home, cwd, cwd, ctx.configFile) : agentGuardOptions(ctx.config, ctx.env, home, cwd, rules.rules, rules.agent, ctx.configFile);
-		const reason = agyGuard(name, args ?? {}, { ...options, judgeMs: by - performance.now() });
-		if (reason !== undefined) return decision("deny", agyRefusal(reason));
+		const off = !rules.plain && rules.agent?.guard === "off";
+		if (!off) {
+			const options = rules.plain
+				? plainGuardOptions(ctx.config, ctx.env, home, cwd, cwd, ctx.configFile)
+				: rules.agent?.guard === "orrery-only"
+					? plainGuardOptions(ctx.config, ctx.env, home, cwd, cwd, ctx.configFile, rules.agent)
+					: agentGuardOptions(ctx.config, ctx.env, home, cwd, rules.rules, rules.agent, ctx.configFile);
+			const reason = agyGuard(name, args ?? {}, { ...options, judgeMs: by - performance.now() });
+			if (reason !== undefined) return decision("deny", agyRefusal(reason));
+		}
 		// Orrery's memory tools in an agent's conversation, while the orrery server agy runs is this Orrery's own; any other
 		// call (and a server under that name that isn't) goes on to agy's own permission rules.
 		const workspaces = [cwd, ...(Array.isArray(parsed.workspacePaths) ? parsed.workspacePaths.filter((path): path is string => typeof path === "string" && isAbsolute(path)) : [])];

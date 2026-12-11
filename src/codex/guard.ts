@@ -49,7 +49,7 @@ import { inAnyReading, NEW_TEXT, patchNewText, type SkillShellRead, shellWord, s
 import { nestedRules, type WriteRules } from "../agent/nested-rules.ts";
 import type { PlainDeps } from "../agent/plain-nested.ts";
 import { allowedRootsFor, workArea } from "../agent/pick.ts";
-import { agentGuardOptions, type ClaudeGuardOptions, claudeGuard } from "../claude/guard.ts";
+import { agentGuardOptions, type ClaudeGuardOptions, claudeGuard, plainGuardOptions } from "../claude/guard.ts";
 import { TOOL_INPUT_MAX } from "../claude/hooks.ts";
 import { codexAgent, type CodexPicked, codexNested } from "./pick.ts";
 
@@ -464,7 +464,11 @@ function judgeCall(stdin: string | undefined, ctx: CodexGuardContext): string | 
 		...(ctx.alive === undefined ? {} : { alive: ctx.alive }),
 	});
 	const agent = pick.kind === "agent" ? pick.agent : undefined;
-	const rules = writeRules(pick, ctx, call.cwd);
+	if (agent?.guard === "off") return undefined;
 	const home = ctx.home ?? homedir();
+	if (agent?.guard === "orrery-only") {
+		return codexGuard(call.tool_name, call.tool_input, { ...plainGuardOptions(config, env, home, call.cwd, call.cwd, ctx.configFile, agent), judgeMs: by - performance.now() });
+	}
+	const rules = writeRules(pick, ctx, call.cwd);
 	return codexGuard(call.tool_name, call.tool_input, { ...agentGuardOptions(config, env, home, call.cwd, rules, agent, ctx.configFile), judgeMs: by - performance.now() });
 }

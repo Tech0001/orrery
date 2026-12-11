@@ -53,6 +53,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { AgentConfig, HarnessConfig } from "../agent/config.ts";
 import { agentViews, DATABASE_NAME, GuardCall, movedAgentDirCredentials, ompCredentials, openCodeCredentials, openCodeOf, realTarget } from "../agent/guard-paths.ts";
+import { orreryHome } from "../agent/home.ts";
 import { inAnyReading, NEW_TEXT, type NewText, OPENCODE_COMMAND, openCodeNamed, type OpenCodeRule, openCodeRule, openCodeSkillPath, patchNewText, SKILL_SHELL, skillsNamed } from "../agent/guard-rules.ts";
 import type { WriteRules } from "../agent/nested-rules.ts";
 import { allowedRootsFor, workArea } from "../agent/pick.ts";
@@ -134,13 +135,37 @@ export function openCodeGuardOptions(
 	config: HarnessConfig,
 	agent: AgentConfig | undefined,
 	cwd: string,
-	context: { readonly env?: NodeJS.ProcessEnv; readonly home?: string; readonly configFile?: string; readonly rules?: WriteRules } = {},
+	context: { readonly env?: NodeJS.ProcessEnv; readonly home?: string; readonly configFile?: string; readonly rules?: WriteRules; readonly orreryOnly?: boolean } = {},
 ): OpenCodeGuardOptions {
 	const env = context.env ?? process.env;
 	const home = context.home ?? homedir();
-	const logins = openCodeLogins(env, home);
 	const tilde = context.home ?? openCodeHome(env);
 	const rules = context.rules ?? { workArea: workArea(agent ?? {}, cwd), allowedRoots: agent === undefined ? [] : allowedRootsFor(agent, cwd), ...(agent === undefined ? {} : { notes: agent.dir }) };
+	if (context.orreryOnly === true) {
+		let named: string | undefined;
+		try {
+			named = orreryHome({ ...env, HOME: home });
+		} catch {
+			named = undefined;
+		}
+		return {
+			orreryOnly: true,
+			folder: rules.workArea,
+			allowedRoots: [],
+			...(rules.notes === undefined ? {} : { notes: rules.notes }),
+			cwd: resolve(cwd),
+			credentials: [config.credentialsPath],
+			orreryData: config.dataDir,
+			home,
+			openCodeHome: tilde,
+			logins: [],
+			protect: [],
+			...agentViews(config, agent),
+			...(context.configFile === undefined ? {} : { configFile: context.configFile }),
+			...(named === undefined ? {} : { orreryHome: named }),
+		};
+	}
+	const logins = openCodeLogins(env, home);
 	return {
 		folder: rules.workArea,
 		allowedRoots: [...rules.allowedRoots, ...openCodeStateRoots(tilde)],
@@ -362,6 +387,7 @@ class Judge {
 
 	/** OpenCode's login, or its config and code (guard-rules.ts openCodeNamed), named in text a shell runs. */
 	named(command: string): string | undefined {
+		if (this.#options.orreryOnly === true) return undefined;
 		if (loginNamed(command)) return LOGIN;
 		if (openCodeNamed(command, openCodeOf(this.#options, this.#options.home ?? homedir()))) return OPENCODE_COMMAND;
 		return skillsNamed(command) ? SKILL_SHELL : undefined;
@@ -382,7 +408,7 @@ class Judge {
 		// An empty path is the session's folder to OpenCode (it resolves it from there); Claude Code's guard skips it.
 		const raw = given === "" ? "." : given;
 		const reason = this.claude(use === "write" ? "Write" : "Read", use === "write" ? { file_path: raw, [NEW_TEXT]: written } : { file_path: raw }, place);
-		if (reason !== undefined) return reason;
+		if (reason !== undefined || this.#options.orreryOnly === true) return reason;
 		this.#logins ??= (this.#options.logins ?? []).flatMap((login) => [login, realTarget(login)]).map((login) => login.toLowerCase());
 		const logins = this.#logins;
 		const where = this.#placed(raw, place).map((path) => path.toLowerCase());
@@ -625,7 +651,7 @@ export function openCodePermission(action: string, resources: readonly unknown[]
 		if (typeof resource !== "string") return "Orrery could not read what this tool asks leave for; nothing was run.";
 		let written: NewText | undefined;
 		const placed = literal(resource, options.cwd);
-		if (action === "edit" && (openCodeSkillPath(placed) || openCodeSkillPath(realTarget(placed)))) {
+		if (options.orreryOnly !== true && action === "edit" && (openCodeSkillPath(placed) || openCodeSkillPath(realTarget(placed)))) {
 			const file = Array.isArray(files) ? (files as { file?: unknown; patch?: unknown; status?: unknown }[]).find((each) => each?.file === resource) : undefined;
 			const before = textNow(realTarget(placed));
 			const after = file?.status === "deleted" ? "" : typeof file?.patch === "string" && before !== undefined ? afterDiff(before, file.patch) : undefined;
@@ -652,7 +678,7 @@ export function openCodeRefusal(reason: string): string {
 export const GUARD_MS = 4000;
 
 /** What the guard judges a session's calls by: the rules (an agent's, or no agent's), or none it can read. */
-export type GuardRules = { readonly options: OpenCodeGuardOptions } | { readonly blind: string };
+export type GuardRules = { readonly options: OpenCodeGuardOptions } | { readonly blind: string } | { readonly off: true };
 
 /** Why every call is refused when Orrery's config cannot be read (as Codex's guard says it). */
 export const CONFIG_UNREADABLE = (why: string) => `Orrery's config could not be read (${why}), so no call can be checked; nothing was run. Fix the config file.`;
@@ -718,6 +744,7 @@ export class OpenCodeGuardHook {
 				timer = setTimeout(() => done(NOT_IN_TIME), this.#ms);
 			});
 			const judged = this.#rules.then((rules) => {
+				if ("off" in rules) return undefined;
 				if ("blind" in rules) return rules.blind;
 				// What is left of the hook's time, for the rules' own budget (at most 2 s): a judgment that runs out refuses.
 				return judge({ ...rules.options, judgeMs: this.#ms - (performance.now() - started) });

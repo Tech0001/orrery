@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { type Picked, pickSummaryModel } from "../../agent/compactor-menu.ts";
 import { addAgent, archiveAgent, type EditableKey, readOnlyConfigText, setAgentKey } from "../../agent/config-edit.ts";
-import { COMPACT_AT_MIN, findAgent, type HarnessConfig, AGENT_TOOLS, agentNameProblem, type ModelChoice } from "../../agent/config.ts";
+import { AGENT_GUARD_MODES, type AgentGuardMode, AGENT_TOOLS, agentNameProblem, COMPACT_AT_MIN, findAgent, type HarnessConfig, type ModelChoice } from "../../agent/config.ts";
 import { editInstructionsFile } from "../../agent/editor.ts";
 import { instructionsTemplate, readInstructions } from "../../agent/instructions.ts";
 import { summaryLine } from "../../agent/agent-commands.ts";
@@ -232,6 +232,15 @@ async function askKb(app: App, title: string, bytes: number): Promise<number | u
 /** An agent's `reads`, as the settings list and the details show it. */
 export const readsText = (reads: readonly string[]) => (reads.length === 0 ? "none" : reads.includes("*") ? "all agents" : reads.map(safeText).join(", "));
 
+/** An agent's `guard` mode, as the settings list and the details show it. */
+export const guardText = (guard: AgentGuardMode | undefined): string => guard ?? "on";
+
+const GUARD_LABELS: Record<AgentGuardMode, string> = {
+	on: "on — full guard (default)",
+	"orrery-only": "orrery-only — protect Orrery's data only",
+	off: "off — no Orrery guard",
+};
+
 /** C: changes one of the agent's settings in the config file. */
 export function editAgent(app: App, row: AgentRow | undefined): void {
 	if (row === undefined || app.config === undefined) return;
@@ -240,7 +249,7 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 		return;
 	}
 	app.run(`Editing ${row.name}`, async () => {
-		const items = [`Tool: ${toolLabel(row)}`, `Folder: ${row.folder === undefined ? "none" : safeText(row.folder)}`, `View size: ${kb(row.viewBudget)} KB`, `Summary-call size: ${kb(row.summaryContextBytes)} KB`, `Summary jobs: ${row.summaryJobs}`, `Claude Code compacts at: ${Math.round(row.compactAt / 1000)}K tokens`, `Launcher: ${row.launcher === "ori" ? "Ori" : "Direct"}`, `Ori model: ${safeText(row.oriModel ?? "default")}`, `Reads: ${readsText(row.reads)}`, ...(row.remote !== undefined || (app.config?.remotes.size ?? 0) > 0 ? [`Memory home: ${row.remote ?? "local"}`] : [])];
+		const items = [`Tool: ${toolLabel(row)}`, `Folder: ${row.folder === undefined ? "none" : safeText(row.folder)}`, `View size: ${kb(row.viewBudget)} KB`, `Summary-call size: ${kb(row.summaryContextBytes)} KB`, `Summary jobs: ${row.summaryJobs}`, `Claude Code compacts at: ${Math.round(row.compactAt / 1000)}K tokens`, `Launcher: ${row.launcher === "ori" ? "Ori" : "Direct"}`, `Ori model: ${safeText(row.oriModel ?? "default")}`, `Reads: ${readsText(row.reads)}`, `Guard: ${guardText(row.guard)}`, ...(row.remote !== undefined || (app.config?.remotes.size ?? 0) > 0 ? [`Memory home: ${row.remote ?? "local"}`] : [])];
 		const picked = await app.host.open(new SelectModal(`${row.name}: change which setting?`, items));
 		if (picked === undefined) return undefined;
 		let key: EditableKey;
@@ -317,6 +326,14 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 				break;
 			}
 			case 9: {
+				const pickedGuard = await app.host.open(new SelectModal("Guard:", AGENT_GUARD_MODES.map((mode) => GUARD_LABELS[mode])));
+				const mode = AGENT_GUARD_MODES.find((m) => GUARD_LABELS[m] === pickedGuard);
+				if (mode === undefined) return undefined;
+				key = "guard";
+				value = mode;
+				break;
+			}
+			case 10: {
 				const remotes = [...app.config!.remotes.keys()];
 				const homes = ["local (this machine)", ...remotes];
 				const home = await app.host.open(new SelectModal("Memory home:", homes));

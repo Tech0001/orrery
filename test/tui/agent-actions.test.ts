@@ -1104,3 +1104,28 @@ it("Read by names only the all-readers when no agent lists this one by name", ()
 	keys(app, "i");
 	expect(screen(app)).toContain("Read by           every agent that reads all: Dune");
 });
+
+it("C sets per-agent guard mode and the agent page shows it", async () => {
+	const deps = fakeDeps({}, [row({ name: "Alpha", guard: "on" }), row({ name: "Cedarn", guard: "off" })]);
+	const app = makeApp(deps, [agentsPage]);
+	keys(app, "i");
+	expect(screen(app)).toContain("Guard             on");
+	keys(app, "\x1b");
+	keys(app, "C");
+	await answer(app, "change which setting?", ...typed("Guard"), ENTER);
+	await answer(app, "Guard:", ...typed("orrery-only"), ENTER);
+	await app.idle();
+	expect(deps.edits.at(-1)).toContain('guard = "orrery-only"');
+
+	keys(app, "C");
+	await answer(app, "change which setting?", ...typed("Guard"), ENTER);
+	await answer(app, "Guard:", ...typed("off"), ENTER);
+	await app.idle();
+	expect(deps.edits.at(-1)).toContain('guard = "off"');
+
+	keys(app, "C");
+	await answer(app, "change which setting?", ...typed("Guard"), ENTER);
+	await answer(app, "Guard:", ...typed("on —"), ENTER);
+	await app.idle();
+	expect(deps.edits.at(-1)).not.toContain("guard =");
+});

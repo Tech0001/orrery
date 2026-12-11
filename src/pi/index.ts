@@ -150,6 +150,8 @@ interface Guarded {
 	readonly by: "env" | "folder" | "refused" | "unreadable" | "nested" | "plain";
 	/** Orrery's own rules alone (GuardOptions.orreryOnly): a session that is no agent's (plainGuard). */
 	readonly orreryOnly?: boolean;
+	/** The agent's config sets guard = "off": Orrery's guard allows every tool call for this session. */
+	readonly disabled?: boolean;
 	/** Where writes may go besides allowedRoots (src/agent/pick.ts workArea). */
 	readonly workArea: string;
 	readonly allowedRoots: readonly string[];
@@ -219,6 +221,13 @@ function unreadableGuard(file: string, cwd: string, options: OrreryOptions, prot
 
 /** The guard for `agent` in `cwd`: no other agent's view. */
 function guarded(agent: AgentConfig, by: "env" | "folder", cwd: string, config: HarnessConfig, options: OrreryOptions): Guarded {
+	if (agent.guard === "off") {
+		return { agent, by, disabled: true, workArea: workArea(agent, cwd), allowedRoots: allowedRootsFor(agent, cwd), ...guardBase(config, options), ...agentViews(config, agent) };
+	}
+	if (agent.guard === "orrery-only") {
+		const plain = plainGuard(cwd, config, options);
+		return { ...plain, agent, by, workArea: workArea(agent, cwd), allowedRoots: allowedRootsFor(agent, cwd), ...agentViews(config, agent) };
+	}
 	return { agent, by, workArea: workArea(agent, cwd), allowedRoots: allowedRootsFor(agent, cwd), ...guardBase(config, options), ...agentViews(config, agent) };
 }
 
@@ -1144,6 +1153,7 @@ function guard(pi: ExtensionAPI, state: OrreryState, host: "pi" | "omp"): void {
 	const judge = host === "omp" ? guardOmpToolCall : guardToolCall;
 	pi.on("tool_call", (event, ctx) => {
 		if (state.guarded === undefined) return;
+		if (state.guarded.disabled === true) return;
 		if (state.guarded.blind === true) return { block: true, reason: PROTECT_UNKNOWN };
 		const { workArea: area, allowedRoots, credentials, orreryData, home, foreignViews, fileModeViews, ownView, configFile, protect, orreryOnly, orreryHome: named } = state.guarded;
 		const plain = orreryOnly === true ? { orreryOnly, ...(named === undefined ? {} : { orreryHome: named }) } : {};

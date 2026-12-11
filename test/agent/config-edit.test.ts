@@ -425,3 +425,32 @@ describe("reads", () => {
 		expect(readBy(parseConfig(text, "/c"), "Cedar")).toEqual({ names: [], everyone: ["Dune"] });
 	});
 });
+
+describe("guard", () => {
+	const TEXT = `# agents\n[agents.Atlas]\nfolder = "/w/atlas"\ncompactor_model = "openai/gpt-6.1-sol"\n\n[agents.Birch]\ncompactor_model = "openai/gpt-6.1-sol"\nguard = "off" # open\n`;
+
+	it("setAgentKey sets guard = orrery-only or off, and removes guard when set back to on", () => {
+		const only = setAgentKey(TEXT, "/c", "Atlas", "guard", "orrery-only");
+		expect(only).toContain('guard = "orrery-only"');
+		expect(parseConfig(only, "/c").agents.get("Atlas")?.guard).toBe("orrery-only");
+
+		const off = setAgentKey(only, "/c", "Atlas", "guard", "off");
+		expect(off).toContain('guard = "off"');
+		expect(parseConfig(off, "/c").agents.get("Atlas")?.guard).toBe("off");
+
+		const restored = setAgentKey(TEXT, "/c", "Birch", "guard", "on");
+		expect(restored).not.toContain("guard =");
+		expect(restored).toContain("# open\n");
+		expect(parseConfig(restored, "/c").agents.get("Birch")?.guard).toBe("on");
+	});
+
+	it("addAgent writes non-default guard and omits default on", () => {
+		const withOff = addAgent(TEXT, "/c", { name: "Cedar", folder: "/w/cedar", tool: "pi", compactorModel: "openai/gpt-6.1-sol", compactorThinking: "low", guard: "off" });
+		expect(withOff).toContain('guard = "off"');
+		expect(parseConfig(withOff, "/c").agents.get("Cedar")?.guard).toBe("off");
+
+		const withOn = addAgent(TEXT, "/c", { name: "Dune", folder: "/w/dune", tool: "pi", compactorModel: "openai/gpt-6.1-sol", compactorThinking: "low", guard: "on" });
+		expect(withOn.slice(withOn.indexOf("[agents.Dune]"))).not.toContain("guard =");
+		expect(parseConfig(withOn, "/c").agents.get("Dune")?.guard).toBe("on");
+	});
+});

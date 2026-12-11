@@ -103,6 +103,29 @@ describe("orrery agent", () => {
 		expect(out.stderr).toContain("agents.A.tool must be one of pi, claude-code, codex");
 		expect(readFileSync(config, "utf8")).toBe(`[agents.A]\nfolder = "/w"\ncompactor_model = "a/b"\n`);
 	});
+
+	it("sets and clears per-agent guard with --guard, and refuses unknown guard modes", () => {
+		const dir = tempDir("orrery-agent-cli-");
+		dirs.push(dir);
+		const config = join(dir, "config.toml");
+		writeFileSync(config, `[agents.A]\nfolder = "/w"\ncompactor_model = "a/b"\n`);
+		const only = orrery(["agent", "set", "A", "--guard", "orrery-only"], { ORRERY_CONFIG: config });
+		expect(only.status).toBe(0);
+		expect(only.stdout).toBe("Set agents.A.guard = orrery-only. It applies when A next opens.\n");
+		expect(readFileSync(config, "utf8")).toContain('guard = "orrery-only"');
+
+		const off = orrery(["agent", "set", "A", "--guard", "off"], { ORRERY_CONFIG: config });
+		expect(off.status).toBe(0);
+		expect(readFileSync(config, "utf8")).toContain('guard = "off"');
+
+		const on = orrery(["agent", "set", "A", "--guard", "on"], { ORRERY_CONFIG: config });
+		expect(on.status).toBe(0);
+		expect(readFileSync(config, "utf8")).not.toContain("guard =");
+
+		const bad = orrery(["agent", "set", "A", "--guard", "nope"], { ORRERY_CONFIG: config });
+		expect(bad.status).toBe(1);
+		expect(bad.stderr).toContain("agents.A.guard must be one of on, orrery-only, off");
+	});
 });
 
 describe("orrery agent rename", () => {

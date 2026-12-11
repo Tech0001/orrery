@@ -327,9 +327,12 @@ function judgeCall(stdin: string | undefined, ctx: GrokGuardContext): string | u
 	if (typeof toolName !== "string" || typeof call.cwd !== "string" || !isAbsolute(call.cwd)) return CALL_UNREADABLE;
 	const id = call.sessionId ?? call.session_id;
 	const rules = sessionRules(ctx, call.cwd, typeof id === "string" ? id : undefined);
+	if (!rules.plain && rules.agent?.guard === "off") return undefined;
 	const home = ctx.home ?? homedir();
 	const options = rules.plain
 		? plainGuardOptions(ctx.config, ctx.env, home, call.cwd, call.cwd, ctx.configFile)
-		: agentGuardOptions(ctx.config, ctx.env, home, call.cwd, rules.rules, rules.agent, ctx.configFile);
+		: rules.agent?.guard === "orrery-only"
+			? plainGuardOptions(ctx.config, ctx.env, home, call.cwd, call.cwd, ctx.configFile, rules.agent)
+			: agentGuardOptions(ctx.config, ctx.env, home, call.cwd, rules.rules, rules.agent, ctx.configFile);
 	return grokGuard(toolName, input, { ...options, judgeMs: by - performance.now() }, call.toolInputTruncated !== false);
 }
