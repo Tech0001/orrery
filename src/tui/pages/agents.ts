@@ -227,6 +227,9 @@ function detailLines(app: App, row: AgentRow, width: number): string[] {
 		...field("Reads", reads),
 		...(readByLine === undefined ? [] : field("Read by", readByLine)),
 		...field("Guard", guardText(row.guard)),
+		...(row.unconfirmed === undefined
+			? []
+			: field("Unconfirmed", `${row.unconfirmed.dropped} not recorded${row.unconfirmed.at === undefined ? "" : ` (last ${localIso(new Date(row.unconfirmed.at)).slice(0, 10)})`}`).map((line) => theme.yellow(line))),
 		...field("Last message", row.lastMessageAt === undefined ? "—" : `${ago(row.lastMessageAt, app.deps.now())} ago`),
 		...field("Last backup", backup.text).map((line) => (backup.stale ? theme.yellow(line) : line)),
 		...field("Tokens, 7 days", usage ?? "—"),

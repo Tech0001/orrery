@@ -122,7 +122,7 @@ describe("addAgent", () => {
 	it("refuses a name that exists in another case, a bad or reserved name, and a relative folder", () => {
 		expect(() => addAgent(BASE, "/x", { ...agent, name: "alpha" })).toThrow("An agent named alpha already exists.");
 		expect(() => addAgent(BASE, "/x", { ...agent, name: "9lives" })).toThrow("Agent names use letters, digits, - and _ (at most 32), starting with a letter.");
-		expect(() => addAgent(BASE, "/x", { ...agent, name: "Takeover" })).toThrow("Takeover is a word orrery agent uses (add, set, edit, archive, rename, push, pull, takeover, local); pick another name.");
+		expect(() => addAgent(BASE, "/x", { ...agent, name: "Takeover" })).toThrow("Takeover is a word orrery agent uses (add, set, edit, archive, rename, clear-unconfirmed, push, pull, takeover, local); pick another name.");
 		expect(() => addAgent(BASE, "/x", { ...agent, folder: "rel/dir" })).toThrow("The folder must be an absolute path.");
 	});
 

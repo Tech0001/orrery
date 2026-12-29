@@ -276,7 +276,7 @@ describe("N: an agent from an existing chat", () => {
 		await answer(empty, "New agent:", DOWN, ENTER);
 		await empty.idle();
 		await settle();
-		expect(screen(empty)).toContain("No Claude Code or Codex chats were found.");
+		expect(screen(empty)).toContain("No Claude Code, Codex or Antigravity chats were found.");
 	});
 
 	it("a name whose folder already has a memory store is passed over in the suggestion and refused at the prompt, before any preview", async () => {

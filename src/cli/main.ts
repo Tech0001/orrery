@@ -388,7 +388,18 @@ async function agentCommand(args: string[], values: Record<string, string | bool
 		process.stdout.write(renamedText(renameAgentNow(file, required(name, "agent name"), args[2] as string)));
 		return 0;
 	}
-	throw new UsageError("agent needs add, set, archive, rename, push, pull, takeover or local.");
+	if (action === "clear-unconfirmed") {
+		const agent = findAgent(configOf(file), required(name, "agent name"));
+		const { clearUnconfirmed } = await import("../claude/transcript.ts");
+		const cleared = clearUnconfirmed(agent.dir);
+		process.stdout.write(
+			cleared === 0
+				? `${agent.name} has no unconfirmed messages to clear.\n`
+				: `Cleared ${cleared} unconfirmed ${cleared === 1 ? "message" : "messages"} for ${agent.name}.\n`,
+		);
+		return 0;
+	}
+	throw new UsageError("agent needs add, set, archive, rename, clear-unconfirmed, push, pull, takeover or local.");
 }
 
 /** The command line's options; parseArgs reads them, and main's command finder skips a string option's value. */
@@ -408,6 +419,7 @@ const OPTIONS = {
 	"claude-file": { type: "string", multiple: true },
 	codex: { type: "string" },
 	"codex-file": { type: "string", multiple: true },
+	"agy-file": { type: "string", multiple: true },
 	notes: { type: "string", multiple: true },
 	"paste-threshold": { type: "string" },
 	"no-split": { type: "boolean" },
@@ -662,7 +674,7 @@ async function dispatch(positionals: string[], values: ReturnType<typeof parseCo
 	if (command === "agent") {
 		// The config and remote subcommands. No agent may take one of their names (RESERVED_NAMES, src/agent/config.ts).
 		const sub = positionals[1];
-		if (sub !== undefined && ["add", "set", "archive", "rename", "push", "pull", "takeover", "local"].includes(sub)) return agentCommand(positionals.slice(1), values, judged());
+		if (sub !== undefined && ["add", "set", "archive", "rename", "clear-unconfirmed", "push", "pull", "takeover", "local"].includes(sub)) return agentCommand(positionals.slice(1), values, judged());
 		const [{ editAgentCommand, openAgentCommand }, { agentRemoteCommand }] = await Promise.all([import("./agent.ts"), import("./remote.ts")]);
 		// A question only a person answers (starting Codex without Orrery's memory and guard) needs a terminal; --yes is no answer to it.
 		const terminal = process.stdin.isTTY === true && process.stdout.isTTY === true;
@@ -756,6 +768,7 @@ async function dispatch(positionals: string[], values: ReturnType<typeof parseCo
 					claudeFiles: values["claude-file"] ?? [],
 					codex: values.codex,
 					codexFiles: values["codex-file"] ?? [],
+					antigravityFiles: values["agy-file"] ?? [],
 					notes: values.notes ?? [],
 					pasteThreshold: threshold,
 					split: values["no-split"] !== true,

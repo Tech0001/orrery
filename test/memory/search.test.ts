@@ -53,4 +53,33 @@ describe("searchLog", () => {
 		expect(() => searchLog(s, "/(unclosed/i")).toThrow(/Invalid search pattern/);
 		s.close();
 	});
+
+	it("filters by since/until dates, kind, and empty-query browse, and includes neighboring context lines", () => {
+		const s = store();
+		// Date range (YYYY-MM-DD inclusive)
+		expect(searchLog(s, "garden-plants", { since: "2026-03-01" }).map((h) => h.id)).toEqual([3]);
+		expect(searchLog(s, "garden-plants", { until: "2026-02-10" }).map((h) => h.id)).toEqual([1, 0]);
+		expect(searchLog(s, "", { since: "2026-05-01", until: "2026-05-01" }).map((h) => h.id)).toEqual([2]);
+		// ISO timestamp precision
+		expect(searchLog(s, "garden-plants", { since: "2026-02-10T10:00:30.000Z", until: "2026-02-10T10:02:00.000Z" }).map((h) => h.id)).toEqual([1]);
+		// Kind filter
+		expect(searchLog(s, "garden-plants", { kind: "user" }).map((h) => h.id)).toEqual([0]);
+		expect(searchLog(s, "", { kind: "talk" }).map((h) => h.id)).toEqual([1]);
+		// Empty query with no filters still returns nothing
+		expect(searchLog(s, "")).toEqual([]);
+		expect(formatHits([], "")).toBe("No messages match those filters.");
+		// Neighboring context
+		const withCtx = searchLog(s, "bridge", { context: 1 });
+		expect(withCtx).toHaveLength(1);
+		expect(withCtx[0]?.before?.map((l) => l.id)).toEqual([1]);
+		expect(withCtx[0]?.after?.map((l) => l.id)).toEqual([3]);
+		const formatted = formatHits(withCtx, "bridge");
+		expect(formatted).toContain("  #1 2026-02-10 talk:");
+		expect(formatted).toContain("#2 2026-05-01 user: Unrelated: fix the bridge.");
+		expect(formatted).toContain("  #3 2026-09-01 echo:");
+		// Validation errors
+		expect(() => searchLog(s, "bridge", { since: "not-a-date" })).toThrow(/Invalid since date/);
+		expect(() => searchLog(s, "bridge", { until: "2026-99-99" })).toThrow(/Invalid until date/);
+		s.close();
+	});
 });

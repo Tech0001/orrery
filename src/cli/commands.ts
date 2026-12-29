@@ -6,7 +6,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Models } from "@earendil-works/pi-ai";
 import { acceptHostKey, scanHostKey } from "@earendil-works/pi-env";
-import { readUnconfirmed } from "../claude/transcript.ts";
+import { readUnconfirmedInfo } from "../claude/transcript.ts";
+import { checkAntigravityFiles } from "../import/antigravity.ts";
 import { checkClaudeFiles, claudeProjectDir, claudeSessionFiles } from "../import/claude.ts";
 import { checkCodexFiles, findCodexSessions } from "../import/codex.ts";
 import { dryRun } from "../import/dry-run.ts";
@@ -22,7 +23,7 @@ import { createAgentModels, savedSummaryLoginsOnly } from "../agent/models.ts";
 import { isOpenCodeChoice } from "../agent/opencode-source.ts";
 import { openSummarySources, type SummarySources } from "../agent/summary-sources.ts";
 import { runCompactorText } from "../agent/summary-text.ts";
-import { type Compactor, MemoryStore, MemoryView, renderMemoryHtml } from "../memory/index.ts";
+import { type Compactor, localIso, MemoryStore, MemoryView, renderMemoryHtml } from "../memory/index.ts";
 import { attachRemoteStore, withBriefCheckOut } from "../remote/checkout.ts";
 import { clean } from "./printer.ts";
 import { formatUsage } from "./run.ts";
@@ -51,15 +52,16 @@ export function statusCommand(config: HarnessConfig, only?: string, options: { j
 	const rows = agentOverview(readableOnly(config, options.readable))
 		.filter((row) => name === undefined || row.name === name)
 		.map((row) => {
-			const unconfirmed = readUnconfirmed(config.agents.get(row.name)?.dir ?? row.dataDir);
-			return unconfirmed > 0 ? { ...row, unconfirmedMessages: unconfirmed } : row;
+			const info = readUnconfirmedInfo(config.agents.get(row.name)?.dir ?? row.dataDir);
+			return info.dropped > 0 ? { ...row, unconfirmedMessages: info.dropped, ...(info.at === undefined ? {} : { unconfirmedAt: info.at }) } : row;
 		});
 	if (options.json === true) return `${JSON.stringify({ agents: rows }, null, 2)}\n`;
 	const toolWidth = Math.max(11, ...rows.map((row) => shownTool(row).length + (row.launcher === "ori" ? 6 : 0)));
 	let out = "";
 	for (const row of rows) {
 		const memory = row.unreadable !== undefined ? `unreadable: ${row.unreadable}` : row.hasMemory ? `${row.messages} messages, view ${Math.round(row.viewBytes / 1000)}/${Math.round(row.viewBudget / 1000)} KB` : "no memory yet";
-		const unconfirmed = "unconfirmedMessages" in row ? ` · ${row.unconfirmedMessages} unconfirmed ${row.unconfirmedMessages === 1 ? "message" : "messages"} not recorded` : "";
+		const last = "unconfirmedAt" in row && typeof row.unconfirmedAt === "string" ? ` (last ${localIso(new Date(row.unconfirmedAt)).slice(0, 10)})` : "";
+		const unconfirmed = "unconfirmedMessages" in row ? ` · ${row.unconfirmedMessages} unconfirmed ${row.unconfirmedMessages === 1 ? "message" : "messages"} not recorded${last}` : "";
 		out += `${row.name.padEnd(12)} ${row.state.padEnd(9)} ${`${shownTool(row)}${row.launcher === "ori" ? " · Ori" : ""}`.padEnd(toolWidth)} ${memory}  summaries ${summaryText(row)} · ${row.summaryModel.ref} ${row.summaryModel.thinking}${unconfirmed}\n`;
 	}
 	// status.json carries provider and model error text: never pass its control sequences to the terminal.
@@ -166,6 +168,7 @@ export interface ImportOptions {
 	readonly claudeFiles?: readonly string[];
 	readonly codex?: string;
 	readonly codexFiles?: readonly string[];
+	readonly antigravityFiles?: readonly string[];
 	readonly notes: readonly string[];
 	readonly pasteThreshold: number;
 	readonly split: boolean;
@@ -176,6 +179,7 @@ export async function importDryRunCommand(config: HarnessConfig, agentName: stri
 	const agent = findAgent(config, agentName);
 	const namedClaude = checkClaudeFiles(options.claudeFiles ?? []);
 	const named = checkCodexFiles(options.codexFiles ?? []);
+	const namedAgy = checkAntigravityFiles(options.antigravityFiles ?? []);
 	const claudeDir = options.claude === "none" ? undefined : (options.claude ?? (agent.folder === undefined ? undefined : claudeProjectDir(agent.folder)));
 	const codexRoot = options.codex === "none" ? undefined : (options.codex ?? join(homedir(), ".codex", "sessions"));
 	const foundClaude = claudeDir === undefined ? [] : claudeSessionFiles(claudeDir);
@@ -188,6 +192,7 @@ export async function importDryRunCommand(config: HarnessConfig, agentName: stri
 		savedLoginsOnly: savedSummaryLoginsOnly(agent),
 		claudeFiles: [...foundClaude, ...namedClaude.filter((file) => !foundClaude.includes(file))],
 		codexFiles: [...found, ...named.filter((file) => !found.includes(file))],
+		antigravityFiles: namedAgy,
 		notes: options.notes,
 		pasteThreshold: options.pasteThreshold,
 		split: options.split,
@@ -195,13 +200,15 @@ export async function importDryRunCommand(config: HarnessConfig, agentName: stri
 		...(models === undefined ? {} : { models }),
 		progress: (line) => process.stderr.write(`${line}\n`),
 	});
-	const { claude, codex, usage } = result;
+	const { claude, codex, antigravity, usage } = result;
+	const agyLine = antigravity.files > 0 ? `Antigravity: ${antigravity.turns} turns from ${antigravity.files} conversations (${antigravity.skipped} unreadable lines skipped)\n` : "";
 	const splitLine = options.split
 		? `Split model: ${result.splitCalls} calls, ${usage.input} input + ${usage.cacheRead} cache-read + ${usage.output} output tokens\n`
 		: "Split model: skipped (--no-split; tagged pastes were still split)\n";
 	return (
 		`Claude: ${claude.turns} turns from ${claude.files} files (${claude.skipped} unreadable lines skipped)\n` +
 		`Codex: ${codex.turns} turns from ${codex.files} sessions (${codex.skipped} unreadable lines skipped)\n` +
+		agyLine +
 		result.omitted.map((line) => `${line}\n`).join("") +
 		`Notes: ${result.noteParts} parts from ${options.notes.length} files\n` +
 		splitLine +

@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import type { TUI } from "@earendil-works/pi-tui";
 import { addRemoteCommand, agentRemoteCommand, pullAgentCommand } from "../cli/remote.ts";
+import { clearUnconfirmed } from "../claude/transcript.ts";
 import { browseCommand } from "../cli/commands.ts";
 import { listChats } from "../import/chats.ts";
 import { createFromPreview } from "../import/create-agent.ts";
@@ -84,6 +85,7 @@ export function realDeps(options: { configPath: string; tui: TUI; quit: () => vo
 		remoteAgents: (config, name) => openStorage(config, name).list(),
 		pullAgent: (name, remote, folder) => pullAgentCommand(current(), name, remote, folder),
 		renameAgent: (name, next) => renamedText(renameAgentNow(current(), name, next)),
+		clearUnconfirmed,
 		pushAgent: (name, remote) => agentRemoteCommand(current(), ["push", name], { to: remote }),
 		localAgent: (name) => agentRemoteCommand(current(), ["local", name]),
 		usage: (config, days, only) => agentUsage(config, days, only),

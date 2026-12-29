@@ -1,6 +1,6 @@
 {
   "name": "orrery",
-  "version": "0.14.4",
+  "version": "0.15.0",
   "private": true,
   "description": "Persistent memory for coding agents across sessions and models",
   "license": "MIT",
@@ -46,6 +46,9 @@
   },
   "overrides": {
     "undici": "$undici",
-    "minimatch": "11.0.4"
+    "minimatch": "11.0.31",
+    "cross-spawn": "7.1.2",
+    "vite": "8.3.8",
+    "semver": "7.8.6"
   }
 }

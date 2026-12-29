@@ -11,10 +11,12 @@
 import { closeSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { agyFolder, agyTranscript } from "../antigravity/names.ts";
+import { isCommand, isPrompt, parseStep, promptText as agyPromptText } from "../antigravity/transcript.ts";
 import { promptText } from "./claude.ts";
 import { itemText } from "./codex.ts";
 
-export type ChatTool = "claude-code" | "codex";
+export type ChatTool = "claude-code" | "codex" | "antigravity";
 
 export interface Chat {
 	readonly tool: ChatTool;
@@ -302,6 +304,31 @@ const entries = (dir: string): string[] => {
 	}
 };
 
+function agyChat(id: string, file: string, fd: number, size: number, mtime: number, now: number, counter: Counter): Chat | undefined {
+	let first = true;
+	let skip = false;
+	let prompt: string | undefined;
+	scanHead(fd, size, counter, (line) => {
+		const step = parseStep(line);
+		if (step === undefined) return false;
+		if (first) {
+			first = false;
+			// A subagent's conversation starts with a SYSTEM step, never a typed prompt.
+			if (!isPrompt(step)) {
+				skip = true;
+				return true;
+			}
+		}
+		if (!isPrompt(step)) return false;
+		const text = agyPromptText(step.content);
+		if (text === undefined || text.trim() === "" || isCommand(text)) return false;
+		prompt = text;
+		return true;
+	});
+	if (first || skip) return undefined;
+	return { tool: "antigravity", file, id, title: rowTitle(prompt), lastActive: mtime, size, inUse: now - mtime < IN_USE_MS };
+}
+
 export function listChats(options: { env?: NodeJS.ProcessEnv; home?: string; now?: number } = {}): ChatList {
 	const env = options.env ?? process.env;
 	const home = options.home ?? homedir();
@@ -336,6 +363,14 @@ export function listChats(options: { env?: NodeJS.ProcessEnv; home?: string; now
 		}
 	}
 	chats.push(...codexChats.values());
+	const agy = agyFolder(home);
+	if (agy !== undefined) {
+		for (const conversation of entries(join(agy, "brain"))) {
+			const file = agyTranscript(agy, conversation);
+			const chat = readChat(file, (fd, size, mtime) => agyChat(conversation, file, fd, size, mtime, now, counter));
+			if (chat !== undefined) chats.push(chat);
+		}
+	}
 	chats.sort((a, b) => b.lastActive - a.lastActive);
 	return { chats, bytesRead: counter.bytes };
 }

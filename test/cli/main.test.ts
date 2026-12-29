@@ -280,17 +280,26 @@ describe("orrery", () => {
 		expect(JSON.parse(statusCommand(config, undefined, { json: true })).agents[0].lastBackup).toBe("2026-10-07");
 	});
 
-	it("counts the messages dropped because Claude Code's transcript or Codex's rollout never confirmed them, once there are any", () => {
+	it("counts the messages dropped because Claude Code's transcript or Codex's rollout never confirmed them, shows the last drop date, and clears them", () => {
 		const dir = tempDir("orrery-main-");
 		dirs.push(dir);
-		const config = parseConfig(agentConfigToml({ dataDir: join(dir, "data"), folder: join(dir, "ws") }), dir);
+		const configPath = join(dir, "config.toml");
+		const toml = agentConfigToml({ dataDir: join(dir, "data"), folder: join(dir, "ws") });
+		writeFileSync(configPath, toml);
+		const config = parseConfig(toml, dir);
 		expect(statusCommand(config)).not.toContain("unconfirmed");
 		expect(JSON.parse(statusCommand(config, undefined, { json: true })).agents[0].unconfirmedMessages).toBeUndefined();
 		addUnconfirmed(config.agents.get("Test")!.dir);
-		expect(statusCommand(config)).toMatch(/^Test .* · 1 unconfirmed message not recorded\n$/);
+		expect(statusCommand(config)).toMatch(/^Test .* · 1 unconfirmed message not recorded \(last \d{4}-\d{2}-\d{2}\)\n$/);
 		addUnconfirmed(config.agents.get("Test")!.dir, 2);
-		expect(statusCommand(config)).toContain(" · 3 unconfirmed messages not recorded\n");
-		expect(JSON.parse(statusCommand(config, undefined, { json: true })).agents[0].unconfirmedMessages).toBe(3);
+		expect(statusCommand(config)).toMatch(/ · 3 unconfirmed messages not recorded \(last \d{4}-\d{2}-\d{2}\)\n$/);
+		const json = JSON.parse(statusCommand(config, undefined, { json: true })).agents[0];
+		expect(json.unconfirmedMessages).toBe(3);
+		expect(json.unconfirmedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+
+		expect(runCli(["agent", "clear-unconfirmed", "Test", "--config", configPath])).toBe("Cleared 3 unconfirmed messages for Test.\n");
+		expect(statusCommand(config)).not.toContain("unconfirmed");
+		expect(runCli(["agent", "clear-unconfirmed", "Test", "--config", configPath])).toBe("Test has no unconfirmed messages to clear.\n");
 	});
 
 	it("backs up every agent with memory, and rejects a bad --keep", () => {

@@ -53,6 +53,10 @@ const GROUPS: readonly Group[] = [
 				"agent rename <Name> <NewName>",
 				"rename a closed agent: its config block, the other agents' reads that name it, and its data folder, so its memory comes along; not for an agent with a remote (the TUI's R)",
 			],
+			[
+				"agent clear-unconfirmed <Name>",
+				"clear the unconfirmed-messages counter shown in status once you have reviewed it (the TUI's Space actions menu)",
+			],
 			["run <Name>", "start the agent in Orrery's own runtime, in this terminal (one process per agent)"],
 			["status [<Name>] [--json]", "every agent (or one): state, tool, memory, summaries"],
 		],
@@ -60,15 +64,15 @@ const GROUPS: readonly Group[] = [
 	{
 		title: "Memory",
 		short: [
-			["import <Name>", "turn Claude Code or Codex history into memory"],
+			["import <Name>", "turn existing chats into memory"],
 			["compact <Name>", "build missing summaries"],
 			["browse <Name>", "open the memory explorer"],
 			["backup, restore", "snapshot memory, put it back"],
 		],
 		detail: [
 			[
-				"import <Name> --dry-run [--claude DIR|none] [--claude-file FILE]... [--codex DIR|none] [--codex-file FILE]... [--notes FILE]... [--paste-threshold N] [--no-split] [--out DIR]",
-				"preview a history import for review, in DIR (default ./import-<Name>). It reads the Claude Code project of the agent's folder and that folder's Codex sessions in ~/.codex/sessions (--claude, --codex: another folder, or none); --claude-file adds a Claude Code session that lives under another project folder, --codex-file a rollout that started elsewhere and was resumed in the agent's folder, --notes a notes file. The summary model splits pastes over N bytes (default 1200); --no-split skips that model pass",
+				"import <Name> --dry-run [--claude DIR|none] [--claude-file FILE]... [--codex DIR|none] [--codex-file FILE]... [--agy-file FILE]... [--notes FILE]... [--paste-threshold N] [--no-split] [--out DIR]",
+				"preview a history import for review, in DIR (default ./import-<Name>). It reads the Claude Code project of the agent's folder and that folder's Codex sessions in ~/.codex/sessions (--claude, --codex: another folder, or none); --claude-file adds a Claude Code session that lives under another project folder, --codex-file a rollout that started elsewhere and was resumed in the agent's folder, --agy-file an Antigravity CLI transcript_full.jsonl, --notes a notes file. The summary model splits pastes over N bytes (default 1200); --no-split skips that model pass",
 			],
 			["import <Name> --commit FILE", "append a reviewed preview to the agent's memory, which must be empty"],
 			["compact <Name> [--progress FILE]", "build every missing summary (the agent must not be running; an OpenCode summary model builds only in OpenCode); --progress: write how far it is to FILE"],

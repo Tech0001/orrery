@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type TSchema, Type } from "typebox";
-import { formatHits, MemoryStore, MemoryView, searchLog } from "../memory/index.ts";
+import { formatHits, type Kind, MemoryStore, MemoryView, searchLog, type SearchOptions } from "../memory/index.ts";
 import { findAgent, type HarnessConfig, type AgentConfig, mayRead } from "./config.ts";
 import { openStorage } from "../remote/index.ts";
 import { agentOpenHere, readCopyPath } from "../remote/read-copy.ts";
@@ -75,10 +75,28 @@ export function memoryTools(access: ViewAccess): ReaderTool[] {
 		{
 			name: "search",
 			label: "search",
-			description: "Search the full memory log by keywords (all must appear) or /regex/; newest first. Then zoom(id, 1) or date(id).",
-			parameters: Type.Object({ query: Type.String(), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })) }),
+			description: "Search the full memory log by keywords (all must appear) or /regex/; newest first. Optional filters: since/until (YYYY-MM-DD or ISO), kind (user/talk/note/tool/echo), context (0-5 neighboring messages). Then zoom(id, 1) or date(id).",
+			parameters: Type.Object({
+				query: Type.Optional(Type.String()),
+				limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+				since: Type.Optional(Type.String()),
+				until: Type.Optional(Type.String()),
+				kind: Type.Optional(Type.Union([Type.Literal("user"), Type.Literal("talk"), Type.Literal("note"), Type.Literal("tool"), Type.Literal("echo")])),
+				context: Type.Optional(Type.Integer({ minimum: 0, maximum: 5 })),
+			}),
 			long: false,
-			run: (p) => access((view) => formatHits(searchLog(view.store, p.query as string, { limit: p.limit as number | undefined }), p.query as string)),
+			run: (p) =>
+				access((view) => {
+					const query = (p.query as string | undefined) ?? "";
+					const opts: SearchOptions = {
+						limit: p.limit as number | undefined,
+						since: p.since as string | undefined,
+						until: p.until as string | undefined,
+						kind: p.kind as Kind | undefined,
+						context: p.context as number | undefined,
+					};
+					return formatHits(searchLog(view.store, query, opts), query);
+				}),
 		},
 	];
 }
@@ -168,7 +186,7 @@ export function readerTools(reader: () => AgentConfig, config: HarnessConfig): R
 			name: "agent_memory",
 			label: "agent memory",
 			description:
-				"Read another agent's memory, read-only. action: view (its whole memory view), zoom (id, n), date (id), search (query[, limit]).",
+				"Read another agent's memory, read-only. action: view (its whole memory view), zoom (id, n), date (id), search (query[, limit, since, until, kind, context]).",
 			parameters: Type.Object({
 				agent: Type.String(),
 				action: Type.Union([Type.Literal("view"), Type.Literal("zoom"), Type.Literal("date"), Type.Literal("search")]),
@@ -176,6 +194,10 @@ export function readerTools(reader: () => AgentConfig, config: HarnessConfig): R
 				n: Type.Optional(Type.Integer()),
 				query: Type.Optional(Type.String()),
 				limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+				since: Type.Optional(Type.String()),
+				until: Type.Optional(Type.String()),
+				kind: Type.Optional(Type.Union([Type.Literal("user"), Type.Literal("talk"), Type.Literal("note"), Type.Literal("tool"), Type.Literal("echo")])),
+				context: Type.Optional(Type.Integer({ minimum: 0, maximum: 5 })),
 			}),
 			long: true,
 			run: (p) =>
@@ -184,7 +206,16 @@ export function readerTools(reader: () => AgentConfig, config: HarnessConfig): R
 					if (p.action === "view") return view.render();
 					if (p.action === "zoom") return view.zoom(p.id, p.n);
 					if (p.action === "date") return view.date(p.id);
-					return formatHits(searchLog(view.store, query, { limit: p.limit as number | undefined }), query);
+					return formatHits(
+						searchLog(view.store, query, {
+							limit: p.limit as number | undefined,
+							since: p.since as string | undefined,
+							until: p.until as string | undefined,
+							kind: p.kind as Kind | undefined,
+							context: p.context as number | undefined,
+						}),
+						query,
+					);
 				}, config),
 		},
 	];

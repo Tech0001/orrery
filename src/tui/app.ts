@@ -50,6 +50,8 @@ export interface AppDeps {
 	pullAgent?(name: string, remote: string, folder?: string): Promise<string>;
 	/** Renames a closed agent everywhere (src/agent/rename.ts); what it says. Absent in the read-only demo. */
 	renameAgent?(name: string, next: string): string;
+	/** Clears an agent's unconfirmed-messages counter (src/claude/transcript.ts), returning how many were cleared. */
+	clearUnconfirmed?(agentDir: string): number;
 	pushAgent?(name: string, remote: string): Promise<string>;
 	localAgent?(name: string): Promise<string>;
 	/** Token use over the last `days` days, for every agent with memory, or only `only`. */

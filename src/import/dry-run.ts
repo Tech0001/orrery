@@ -12,6 +12,7 @@ import { FileCredentialStore } from "../agent/credentials.ts";
 import { compactorModel, createAgentModels } from "../agent/models.ts";
 import { ownFolder } from "../agent/private-file.ts";
 import type { CompactorModel } from "../memory/index.ts";
+import { extractAntigravity } from "./antigravity.ts";
 import { extractClaudeFiles } from "./claude.ts";
 import { extractCodex } from "./codex.ts";
 import { interleave, splitNote } from "./merge.ts";
@@ -30,6 +31,7 @@ export interface DryRunInput {
 	readonly savedLoginsOnly: boolean;
 	readonly claudeFiles: readonly string[];
 	readonly codexFiles: readonly string[];
+	readonly antigravityFiles?: readonly string[];
 	readonly notes: readonly string[];
 	readonly pasteThreshold: number;
 	readonly split: boolean;
@@ -44,6 +46,7 @@ export interface DryRunInput {
 export interface DryRunResult {
 	readonly claude: ExtractStats;
 	readonly codex: ExtractStats;
+	readonly antigravity: ExtractStats;
 	readonly omitted: readonly string[];
 	readonly noteParts: number;
 	readonly splitCalls: number;
@@ -86,12 +89,14 @@ const breathe = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export async function dryRun(input: DryRunInput): Promise<DryRunResult> {
 	const say = input.progress ?? (() => {});
-	const chats = input.claudeFiles.length + input.codexFiles.length;
+	const agyFiles = input.antigravityFiles ?? [];
+	const chats = input.claudeFiles.length + input.codexFiles.length + agyFiles.length;
 	say(`Reading ${chats} ${chats === 1 ? "chat" : "chats"}…`);
 	await breathe();
 	input.signal?.throwIfAborted();
 	const claude = extractClaudeFiles(input.claudeFiles);
 	const codex = extractCodex(input.codexFiles);
+	const antigravity = extractAntigravity(agyFiles);
 	input.signal?.throwIfAborted();
 	const notes = input.notes.flatMap((file) =>
 		splitNote(basename(file), readFileSync(file, "utf8"), new Date(statSync(file).mtimeMs).toISOString()).map((message) => ({
@@ -141,9 +146,9 @@ export async function dryRun(input: DryRunInput): Promise<DryRunResult> {
 		}
 		return result;
 	};
-	const omitted = [...claude.omitted, ...codex.omitted];
+	const omitted = [...claude.omitted, ...codex.omitted, ...antigravity.omitted];
 	const { lines, report, summary } = await buildPreview({
-		turns: interleave(claude.turns, codex.turns),
+		turns: interleave(claude.turns, codex.turns, antigravity.turns),
 		notes,
 		split,
 		omitted,
@@ -159,6 +164,7 @@ export async function dryRun(input: DryRunInput): Promise<DryRunResult> {
 	return {
 		claude: claude.stats,
 		codex: codex.stats,
+		antigravity: antigravity.stats,
 		omitted,
 		noteParts: notes.length,
 		splitCalls: usage.calls,

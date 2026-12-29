@@ -22,7 +22,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { writePrivate } from "../agent/private-file.ts";
 import { unconfirmedFile } from "./paths.ts";
@@ -321,18 +321,46 @@ export class TranscriptReader {
 /** A confirming line's key in memory meta: a digest of its identity. */
 const lineKey = (line: string) => createHash("sha256").update(line).digest("hex").slice(0, 32);
 
-/** How many Claude Code prompts were dropped because the transcript never confirmed them (`orrery status`). */
-export function readUnconfirmed(agentDir: string): number {
+/** Count and timestamp of dropped unconfirmed messages (`unconfirmed.json`). */
+export interface UnconfirmedInfo {
+	readonly dropped: number;
+	readonly at?: string;
+}
+
+/** How many unconfirmed messages were dropped and when the most recent drop happened (`orrery status`, TUI). */
+export function readUnconfirmedInfo(agentDir: string): UnconfirmedInfo {
 	try {
 		const value = record(JSON.parse(readFileSync(unconfirmedFile(agentDir), "utf8")));
 		const dropped = value?.dropped;
-		return typeof dropped === "number" && Number.isSafeInteger(dropped) && dropped > 0 ? dropped : 0;
+		if (typeof dropped !== "number" || !Number.isSafeInteger(dropped) || dropped <= 0) return { dropped: 0 };
+		const at = typeof value?.at === "string" && value.at.length > 0 && !Number.isNaN(Date.parse(value.at)) ? value.at : undefined;
+		return at === undefined ? { dropped } : { dropped, at };
 	} catch {
-		return 0;
+		return { dropped: 0 };
 	}
+}
+
+/** How many Claude Code prompts were dropped because the transcript never confirmed them (`orrery status`). */
+export function readUnconfirmed(agentDir: string): number {
+	return readUnconfirmedInfo(agentDir).dropped;
 }
 
 /** Counts `count` more unconfirmed prompts dropped (the holder, which alone writes the agent's memory, calls it). */
 export function addUnconfirmed(agentDir: string, count = 1): void {
 	writePrivate(unconfirmedFile(agentDir), `${JSON.stringify({ dropped: readUnconfirmed(agentDir) + count, at: new Date().toISOString() })}\n`);
+}
+
+/** Clears the unconfirmed-messages counter (`unconfirmed.json`), returning how many were cleared. */
+export function clearUnconfirmed(agentDir: string): number {
+	const file = unconfirmedFile(agentDir);
+	let stat;
+	try {
+		stat = lstatSync(file);
+	} catch {
+		return 0;
+	}
+	if (!stat.isFile()) throw new Error(`${file} is not a regular file.`);
+	const cleared = readUnconfirmed(agentDir);
+	rmSync(file, { force: true });
+	return cleared;
 }
