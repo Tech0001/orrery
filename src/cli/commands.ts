@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Models } from "@earendil-works/pi-ai";
 import { acceptHostKey, scanHostKey } from "@earendil-works/pi-env";
-import { readUnconfirmed } from "../claude/transcript.ts";
+import { readUnconfirmedInfo } from "../claude/transcript.ts";
 import { checkAntigravityFiles } from "../import/antigravity.ts";
 import { checkClaudeFiles, claudeProjectDir, claudeSessionFiles } from "../import/claude.ts";
 import { checkCodexFiles, findCodexSessions } from "../import/codex.ts";
@@ -23,7 +23,7 @@ import { createAgentModels, savedSummaryLoginsOnly } from "../agent/models.ts";
 import { isOpenCodeChoice } from "../agent/opencode-source.ts";
 import { openSummarySources, type SummarySources } from "../agent/summary-sources.ts";
 import { runCompactorText } from "../agent/summary-text.ts";
-import { type Compactor, MemoryStore, MemoryView, renderMemoryHtml } from "../memory/index.ts";
+import { type Compactor, localIso, MemoryStore, MemoryView, renderMemoryHtml } from "../memory/index.ts";
 import { attachRemoteStore, withBriefCheckOut } from "../remote/checkout.ts";
 import { clean } from "./printer.ts";
 import { formatUsage } from "./run.ts";
@@ -52,15 +52,16 @@ export function statusCommand(config: HarnessConfig, only?: string, options: { j
 	const rows = agentOverview(readableOnly(config, options.readable))
 		.filter((row) => name === undefined || row.name === name)
 		.map((row) => {
-			const unconfirmed = readUnconfirmed(config.agents.get(row.name)?.dir ?? row.dataDir);
-			return unconfirmed > 0 ? { ...row, unconfirmedMessages: unconfirmed } : row;
+			const info = readUnconfirmedInfo(config.agents.get(row.name)?.dir ?? row.dataDir);
+			return info.dropped > 0 ? { ...row, unconfirmedMessages: info.dropped, ...(info.at === undefined ? {} : { unconfirmedAt: info.at }) } : row;
 		});
 	if (options.json === true) return `${JSON.stringify({ agents: rows }, null, 2)}\n`;
 	const toolWidth = Math.max(11, ...rows.map((row) => shownTool(row).length + (row.launcher === "ori" ? 6 : 0)));
 	let out = "";
 	for (const row of rows) {
 		const memory = row.unreadable !== undefined ? `unreadable: ${row.unreadable}` : row.hasMemory ? `${row.messages} messages, view ${Math.round(row.viewBytes / 1000)}/${Math.round(row.viewBudget / 1000)} KB` : "no memory yet";
-		const unconfirmed = "unconfirmedMessages" in row ? ` · ${row.unconfirmedMessages} unconfirmed ${row.unconfirmedMessages === 1 ? "message" : "messages"} not recorded` : "";
+		const last = "unconfirmedAt" in row && typeof row.unconfirmedAt === "string" ? ` (last ${localIso(new Date(row.unconfirmedAt)).slice(0, 10)})` : "";
+		const unconfirmed = "unconfirmedMessages" in row ? ` · ${row.unconfirmedMessages} unconfirmed ${row.unconfirmedMessages === 1 ? "message" : "messages"} not recorded${last}` : "";
 		out += `${row.name.padEnd(12)} ${row.state.padEnd(9)} ${`${shownTool(row)}${row.launcher === "ori" ? " · Ori" : ""}`.padEnd(toolWidth)} ${memory}  summaries ${summaryText(row)} · ${row.summaryModel.ref} ${row.summaryModel.thinking}${unconfirmed}\n`;
 	}
 	// status.json carries provider and model error text: never pass its control sequences to the terminal.

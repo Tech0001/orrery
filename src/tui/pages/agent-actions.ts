@@ -375,6 +375,9 @@ export function openActionsMenu(
 				{ label: "Rename                      r", run: () => renameAgentAction(app, row) },
 				{ label: "Archive                     a", run: () => archiveAgentAction(app, row) },
 			);
+			if (row.unconfirmed !== undefined && app.deps.clearUnconfirmed !== undefined) {
+				items.push({ label: `Clear unconfirmed (${row.unconfirmed.dropped})`, run: () => clearUnconfirmedAction(app, row) });
+			}
 		}
 		if (callbacks.onSort !== undefined) {
 			const sortTitle = `Sort: ${callbacks.sortLabel ?? "order"}`.padEnd(28);
@@ -388,6 +391,18 @@ export function openActionsMenu(
 	});
 	void app.idle().then(() => {
 		if (runAction !== undefined) setImmediate(() => runAction?.());
+	});
+}
+
+/** Clears the unconfirmed-messages counter for `row` after user review. */
+export function clearUnconfirmedAction(app: App, row: AgentRow | undefined): void {
+	if (row === undefined || app.deps.clearUnconfirmed === undefined) return;
+	const clear = app.deps.clearUnconfirmed;
+	app.run(`Clearing unconfirmed for ${row.name}`, async () => {
+		const cleared = clear(row.dataDir);
+		return cleared === 0
+			? `${row.name} has no unconfirmed messages to clear.`
+			: `Cleared ${cleared} unconfirmed ${cleared === 1 ? "message" : "messages"} for ${row.name}.`;
 	});
 }
 

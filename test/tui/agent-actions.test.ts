@@ -685,7 +685,7 @@ describe("N names", () => {
 		await answer(app, "New agent:", ENTER);
 		await answer(app, "New agent's name", ...typed("Archive"), ENTER);
 		await app.idle();
-		expect(screen(app)).toContain("Archive is a word orrery agent uses (add, set, edit, archive, rename, push, pull, takeover, local); pick another name.");
+		expect(screen(app, 140)).toContain("Archive is a word orrery agent uses (add, set, edit, archive, rename, clear-unconfirmed, push, pull, takeover, local); pick another name.");
 		expect(deps.edits).toEqual([]);
 	});
 });
@@ -1266,4 +1266,33 @@ it("s Launch flags and o Open with offer tool-specific auto-approve presets for 
 	await answer(app, "Launch flags (Grok):", ...typed("--always-approve"), ENTER);
 	await app.idle();
 	expect(deps.edits.at(-1)).toContain('tool_args = ["--always-approve"]');
+});
+
+it("shows unconfirmed drops with date in details and clears them from Space actions menu", async () => {
+	const clearedDirs: string[] = [];
+	const rows = [row({ name: "Alpha", unconfirmed: { dropped: 4, at: "2026-11-23T18:00:00.000Z" } })];
+	const deps = fakeDeps(
+		{
+			clearUnconfirmed: (agentDir) => {
+				clearedDirs.push(agentDir);
+				rows[0] = row({ name: "Alpha" });
+				return 4;
+			},
+		},
+		rows,
+	);
+	const app = makeApp(deps, [agentsPage]);
+
+	keys(app, "i");
+	const detail = screen(app, 120);
+	expect(detail).toContain("Unconfirmed");
+	expect(detail).toContain("4 not recorded (last 2026-11-23)");
+
+	keys(app, " ");
+	await answer(app, "Alpha: actions", ...typed("Clear unconfirmed"), ENTER);
+	await app.idle();
+	await settle();
+	expect(clearedDirs).toEqual(["/d/Alpha"]);
+	expect(screen(app, 120)).toContain("Cleared 4 unconfirmed messages for Alpha.");
+	expect(screen(app, 120)).not.toContain("Unconfirmed");
 });

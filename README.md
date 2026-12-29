@@ -462,7 +462,7 @@ your own thread and a turn you started: a spawned agent's thread, and a turn ano
 are never recorded. In Grok, a prompt counts only once the session's own log in Grok's folder shows it as typed, in a
 session of your own that the Grok process holds open: a turn Grok starts on its own (a scheduled prompt, a background
 task's result) and a subagent's session are never recorded. What is never confirmed is dropped and counted: `orrery
-status` shows "N unconfirmed messages not recorded" (`unconfirmedMessages` in `orrery status --json`). Agents may read
+status` shows "N unconfirmed messages not recorded (last YYYY-MM-DD)" (`unconfirmedMessages` and `unconfirmedAt` in `orrery status --json`); clear the counter once reviewed with `orrery agent clear-unconfirmed <Name>` or **Space** → **Clear unconfirmed** in the TUI. Agents may read
 Claude Code's and Codex's session records with file tools, or with one plain shell read (`cat`, `head`, `tail`, `wc`,
 `ls` or `sed -n` with the full path written out), but no tool may change them, and other shell text that names those
 folders (`~/.claude/projects`, `~/.codex/sessions`) is refused; Claude Code's own memory folder for the project stays

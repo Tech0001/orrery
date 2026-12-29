@@ -7,6 +7,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { openStorage } from "../remote/index.ts";
 import type { LaneEntry, Storage } from "../remote/types.ts";
+import { readUnconfirmedInfo } from "../claude/transcript.ts";
 import { clean } from "../cli/printer.ts";
 import { COMPACTION_VIEW_BYTES } from "../memory/compaction-view.ts";
 import { MemoryStore, MemoryView, type UsageRow } from "../memory/index.ts";
@@ -76,6 +77,8 @@ export interface AgentRow {
 	readonly instructionsNewer?: true;
 	/** The memory build's state (src/agent/build.ts) while it runs, or after it stopped short while summaries still wait. */
 	readonly building?: string;
+	/** Unconfirmed messages dropped when the host's transcript/rollout never confirmed them. */
+	readonly unconfirmed?: { readonly dropped: number; readonly at?: string };
 }
 
 /** A pi status older than this belongs to a pi that is gone: pi rewrites it every 5 s. */
@@ -255,6 +258,7 @@ function agentRow(agent: AgentConfig, now: number, cache: OverviewCache, alive: 
 		state = status.busy ? "working" : "open";
 	}
 	const instructions = instructionsFacts(agent.dir);
+	const unconfirmed = readUnconfirmedInfo(agent.dir);
 	const base = {
 		name: agent.name,
 		launcher: agent.launcher ?? "direct",
@@ -276,6 +280,7 @@ function agentRow(agent: AgentConfig, now: number, cache: OverviewCache, alive: 
 		instructions: instructions.state,
 		// Only an open session's status counts: a closed one starts afresh. A status from before the field existed says nothing.
 		...(state !== "closed" && instructions.at !== undefined && status?.instructionsAt !== undefined && instructions.at > status.instructionsAt ? { instructionsNewer: true as const } : {}),
+		...(unconfirmed.dropped > 0 ? { unconfirmed } : {}),
 	} as const;
 	const configured = configuredModel(agent);
 	const file = join(agent.dir, "memory.sqlite");
