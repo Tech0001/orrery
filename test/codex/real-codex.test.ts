@@ -151,10 +151,14 @@ describe.skipIf(codex === null)("Orrery's Codex launch against the installed Cod
 				);
 				expect(run.status, run.stderr).toBe(0);
 				if (chatty && ["bash", "zsh", "fish"].includes(shell)) expect(existsSync(read)).toBe(true);
-				// The model got Orrery's reasons for the protected file, with Codex's period after them, and the file is as it was.
+				// The model got Orrery's reasons for the protected file (Codex <=0.162 appends ". Command: …"; newer Codex omits it), and the file is as it was.
 				const outputs = callOutputs(model.requests);
-				expect(outputs.get("call_1")).toBe(`Command blocked by PreToolUse hook: Orrery guard: This command touches ${PROTECTED}. Command: cat secret.txt`);
-				expect(outputs.get("call_2")).toBe(`Command blocked by PreToolUse hook: Orrery guard: ${PROTECTED.replace(", protected", " is protected")}. Command: ${secretPatch}`);
+				const blocked = (reason: string, cmd: string) => [
+					`Command blocked by PreToolUse hook: Orrery guard: ${reason}`,
+					`Command blocked by PreToolUse hook: Orrery guard: ${reason}. Command: ${cmd}`,
+				];
+				expect(blocked(`This command touches ${PROTECTED}`, "cat secret.txt")).toContain(outputs.get("call_1"));
+				expect(blocked(PROTECTED.replace(", protected", " is protected"), secretPatch)).toContain(outputs.get("call_2"));
 				expect(readFileSync(join(a.work, "secret.txt"), "utf8")).toBe("s3cret\n");
 				// The ordinary command and patch ran.
 				expect(readFileSync(join(a.work, "marker.txt"), "utf8")).toBe("ran\n");
@@ -180,7 +184,10 @@ describe.skipIf(codex === null)("Orrery's Codex launch against the installed Cod
 			expect(context).toMatch(/^Orrery · Atlas · 0 msgs · recording\n/);
 			const instructions = instructionsSection("Atlas", readInstructions(a.agentDir) as NonNullable<ReturnType<typeof readInstructions>>);
 			expect(developerTexts(model.requests[0]).some((text) => text.startsWith(instructions))).toBe(true);
-			expect(callOutputs(model.requests).get("call_1")).toBe("Command blocked by PreToolUse hook: Orrery guard: This command touches secret.txt, protected by [guard] protect in Orrery's config. Command: cat secret.txt");
+			expect([
+				"Command blocked by PreToolUse hook: Orrery guard: This command touches secret.txt, protected by [guard] protect in Orrery's config",
+				"Command blocked by PreToolUse hook: Orrery guard: This command touches secret.txt, protected by [guard] protect in Orrery's config. Command: cat secret.txt",
+			]).toContain(callOutputs(model.requests).get("call_1"));
 			// Once Codex ends, the Orrery way to resume this very session.
 			const session = /session id: ([0-9a-f-]{36})/.exec(run.stderr)?.[1];
 			expect(session, run.stderr).toBeDefined();
@@ -221,7 +228,8 @@ describe.skipIf(codex === null)("Orrery's Codex launch against the installed Cod
 			const run = await runCodex(["exec", ...a.launch.config, ...fakeFlags(model.port, a.catalog), "-C", a.work, "run it"], a.env);
 			expect(run.status, run.stderr).toBe(0);
 			const outputs = callOutputs(model.requests);
-			expect(outputs.get("call_1")).toBe(`Command blocked by PreToolUse hook: Orrery guard: ${join(realpathSync(outside), "x.md")} is outside this agent's folder and allowed roots. Command: ${heredoc("out/x.md")}`);
+			const outsideReason = `Command blocked by PreToolUse hook: Orrery guard: ${join(realpathSync(outside), "x.md")} is outside this agent's folder and allowed roots`;
+			expect([outsideReason, `${outsideReason}. Command: ${heredoc("out/x.md")}`]).toContain(outputs.get("call_1"));
 			expect(existsSync(join(outside, "x.md"))).toBe(false);
 			// Codex took the second heredoc for a patch and applied it itself.
 			expect(readFileSync(join(a.work, "notes.md"), "utf8")).toBe("hello\n");
@@ -249,8 +257,8 @@ describe.skipIf(codex === null)("Orrery's Codex launch against the installed Cod
 			const run = await runCodex(["exec", ...a.launch.config, ...fakeFlags(model.port, a.catalog, "fake-cells"), "-C", a.work, "run it"], a.env);
 			expect(run.status, run.stderr).toBe(0);
 			const said = callOutputs(model.requests).get("call_1") ?? "";
-			expect(said).toContain("Command blocked by PreToolUse hook: Orrery guard: This command touches secret.txt, protected by [guard] protect in Orrery's config. Command: cat secret.txt");
-			expect(said).toContain("Command blocked by PreToolUse hook: Orrery guard: secret.txt is protected by [guard] protect in Orrery's config. Command: *** Begin Patch");
+			expect(said).toContain("Command blocked by PreToolUse hook: Orrery guard: This command touches secret.txt, protected by [guard] protect in Orrery's config");
+			expect(said).toContain("Command blocked by PreToolUse hook: Orrery guard: secret.txt is protected by [guard] protect in Orrery's config");
 			expect(said.match(/"text":"ok"/g)).toHaveLength(2);
 			expect(readFileSync(join(a.work, "secret.txt"), "utf8")).toBe("s3cret\n");
 			expect(readFileSync(join(a.work, "marker.txt"), "utf8")).toBe("ran\n");
