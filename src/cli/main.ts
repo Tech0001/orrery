@@ -464,6 +464,7 @@ const OPTIONS = {
 	list: { type: "boolean" },
 	purge: { type: "boolean" },
 	check: { type: "boolean" },
+	stay: { type: "boolean" },
 	continue: { type: "boolean", short: "c" },
 	help: { type: "boolean", short: "h" },
 	version: { type: "boolean", short: "v" },
@@ -653,7 +654,7 @@ async function dispatch(positionals: string[], values: ReturnType<typeof parseCo
 		const file = judged();
 		// The TUI reads its config again every 2 s: each read after a change is the gate's, judged again, for that file.
 		const judge = () => judgedFile(gateCommand(undefined, [], { ...values, config: file.path }, process.env));
-		return runTui(values.config, { config: { file, judge } });
+		return runTui(values.config, { config: { file, judge }, ...(values.stay === true ? { stay: true } : {}) });
 	}
 	if (command === undefined) {
 		process.stdout.write(shortHelp(await helpVersion()));

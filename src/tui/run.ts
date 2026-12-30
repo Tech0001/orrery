@@ -62,11 +62,46 @@ export function stopTui(tui: TUI): void {
 }
 
 /**
+ * Pausable periodic refresh controller so launching an agent or `$EDITOR` stops background polling and CPU churn while
+ * the TUI is hidden, and resumes immediately when the child returns.
+ */
+export function createRefreshLoop(tick: () => void, ms = 2000): {
+	readonly start: () => void;
+	readonly pause: () => void;
+	readonly resume: () => void;
+	readonly stop: () => void;
+	readonly active: () => boolean;
+} {
+	let timer: NodeJS.Timeout | undefined;
+	let closed = false;
+	const start = () => {
+		if (closed || timer !== undefined) return;
+		timer = setInterval(tick, ms);
+	};
+	const pause = () => {
+		if (timer === undefined) return;
+		clearInterval(timer);
+		timer = undefined;
+	};
+	return {
+		start,
+		pause,
+		resume: start,
+		stop: () => {
+			closed = true;
+			pause();
+		},
+		active: () => timer !== undefined,
+	};
+}
+
+/**
  * Runs the TUI until q (or Ctrl+C); returns the exit code. An uncaught error restores the terminal before it is printed.
  * `config`: the config as orrery's gate read and judged it, and how to judge it again (src/tui/deps.ts JudgedConfig);
- * every config the TUI reads after is judged first.
+ * every config the TUI reads after is judged first. `stay`: keep the TUI process alive behind launched agents instead
+ * of replacing it via POSIX exec.
  */
-export async function runTui(configOption?: string, options: { createDeps?: typeof realDeps; notice?: string; config?: JudgedConfig } = {}): Promise<number> {
+export async function runTui(configOption?: string, options: { createDeps?: typeof realDeps; notice?: string; config?: JudgedConfig; stay?: boolean } = {}): Promise<number> {
 	useConfigOption(configOption);
 	const configPath = options.config?.file.path ?? tuiConfigPath(configOption);
 	const terminal = new ProcessTerminal();
@@ -75,7 +110,24 @@ export async function runTui(configOption?: string, options: { createDeps?: type
 	const finished = new Promise<number>((resolve) => {
 		finish = resolve;
 	});
-	const app = new App((options.createDeps ?? realDeps)({ configPath, tui, quit: () => finish(0), ...(options.config === undefined ? {} : { config: options.config }) }), PAGES);
+	let loop: ReturnType<typeof createRefreshLoop> | undefined;
+	const app = new App(
+		(options.createDeps ?? realDeps)({
+			configPath,
+			tui,
+			quit: () => finish(0),
+			...(options.config === undefined ? {} : { config: options.config }),
+			...(options.stay === true ? { stay: true } : {}),
+			onSuspend: (suspended) => {
+				if (suspended) loop?.pause();
+				else {
+					app.refresh();
+					loop?.resume();
+				}
+			},
+		}),
+		PAGES,
+	);
 	let stopped = false;
 	const restore = () => {
 		if (stopped) return;
@@ -90,7 +142,10 @@ export async function runTui(configOption?: string, options: { createDeps?: type
 	process.on("uncaughtException", crash);
 	process.on("unhandledRejection", crash);
 	const releaseSignals = restoreOnSignals(restore);
-	let timer: NodeJS.Timeout | undefined;
+	loop = createRefreshLoop(() => {
+		app.refresh();
+		tui.requestRender();
+	}, 2000);
 	try {
 		tui.addChild(app);
 		tui.setFocus(app);
@@ -102,13 +157,10 @@ export async function runTui(configOption?: string, options: { createDeps?: type
 				if (!ok) finish(0);
 			}, crash);
 		}
-		timer = setInterval(() => {
-			app.refresh();
-			tui.requestRender();
-		}, 2000);
+		loop.start();
 		return await finished;
 	} finally {
-		clearInterval(timer);
+		loop.stop();
 		app.host.closeAll();
 		restore();
 		releaseSignals();

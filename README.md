@@ -83,8 +83,10 @@ Codex or Antigravity chat when any are found), its folder and tool, and how to m
 For a local model server instead, add it to `~/.orrery/config.toml` first, as [Summaries](#summaries) shows, and add the
 agent with **N**.
 
-**3. Open your agent.** On the **Agents** page, select it and press **Enter**. If you started Orrery outside the
-agent's folder, it asks whether to open the agent here or there. Its tool starts; quit the tool to come back.
+**3. Open your agent.** On the **Agents** page, select it and press **Enter** (or **c** to continue the last session). If you started Orrery outside the
+agent's folder, it asks whether to open the agent here or there. On Linux and macOS releases, launching replaces the TUI
+process directly with the tool so no idle TUI sits in memory behind open agents (pass `orrery --stay` if you prefer to
+return to the TUI when the tool exits).
 
 **4. Add more.** Press **N** for a new agent. Start it empty, turn an existing Claude Code or Codex chat into it, or
 (once you have a remote) fetch one from another computer.

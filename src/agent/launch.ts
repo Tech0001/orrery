@@ -488,12 +488,20 @@ export interface ToolExit {
 const TOOL_VARIABLES: readonly string[] = TOOL_MARKERS.map((marker) => marker.variable);
 
 /** The environment the plan's tool starts with: `env`, less the coding tools' variables, then the plan's (less unsetEnv). */
-function toolEnv(plan: LaunchPlan, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function toolEnv(plan: LaunchPlan, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const started: NodeJS.ProcessEnv = { ...env };
 	for (const name of TOOL_VARIABLES) delete started[name];
 	Object.assign(started, plan.env);
 	for (const name of plan.unsetEnv ?? []) delete started[name];
 	return started;
+}
+
+/**
+ * Whether `plan` can replace the TUI process in-place via POSIX exec (saving TUI RAM). OpenCode needs `runAgent` to
+ * stay alive so its temporary token file is removed when OpenCode exits.
+ */
+export function canExecLaunch(plan: LaunchPlan): boolean {
+	return plan.command !== undefined && plan.opencode === undefined;
 }
 
 /**

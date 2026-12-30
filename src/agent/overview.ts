@@ -178,6 +178,12 @@ export class OverviewCache {
 		this.#facts.set(file, { key, facts });
 		return facts;
 	}
+
+	/** Drops cached SQLite facts and remote snapshots (e.g. while the TUI is suspended behind a child tool). */
+	clear(): void {
+		this.#facts.clear();
+		this.#remotes.clear();
+	}
 }
 
 function fileKey(file: string): string {

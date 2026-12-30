@@ -279,7 +279,7 @@ export const ORRERY_OPTIONS: { readonly valued: ReadonlySet<string>; readonly fl
 	flags: new Set([
 		...[
 			...["api-key", "from-pi", "delete-remote", "dry-run", "no-split", "spool-only", "open", "mod", "manual", "no-browser"],
-			...["continue", "new", "json", "yes", "rollback", "list", "purge", "check", "help", "version"],
+			...["continue", "stay", "new", "json", "yes", "rollback", "list", "purge", "check", "help", "version"],
 		].map((name) => `--${name}`),
 		"-c",
 		"-h",

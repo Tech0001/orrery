@@ -192,7 +192,7 @@ const GROUPS: readonly Group[] = [
 	},
 ];
 
-const TOP: Line = ["orrery", "open the TUI (agents, logins, usage, tools)"];
+const TOP: Line = ["orrery [--stay]", "open the TUI (--stay keeps the TUI open behind launched agents)"];
 
 const FOOTER: readonly Line[] = [
 	["orrery help <command>", "every option for one command"],

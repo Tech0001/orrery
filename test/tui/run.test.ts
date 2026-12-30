@@ -1,8 +1,8 @@
 import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
 import { type Component, type Terminal, TuiAltScreen } from "@earendil-works/pi-tui";
-import { describe, expect, it } from "vitest";
-import { restoreOnSignals, stopTui, tuiConfigPath, useConfigOption } from "../../src/tui/run.ts";
+import { describe, expect, it, vi } from "vitest";
+import { createRefreshLoop, restoreOnSignals, stopTui, tuiConfigPath, useConfigOption } from "../../src/tui/run.ts";
 
 /** A Terminal that records what is written to it. */
 class FakeTerminal implements Terminal {
@@ -73,6 +73,42 @@ describe("signals", () => {
 			expect(done).toEqual(["restore", `exit ${code}`]);
 			release();
 			expect(target.listenerCount("SIGTERM") + target.listenerCount("SIGHUP")).toBe(0);
+		}
+	});
+});
+
+describe("refresh loop", () => {
+	it("pauses background polling while suspended and resumes afterward, never restarting after stop", () => {
+		vi.useFakeTimers();
+		try {
+			let ticks = 0;
+			const loop = createRefreshLoop(() => {
+				ticks++;
+			}, 2000);
+			expect(loop.active()).toBe(false);
+			loop.start();
+			expect(loop.active()).toBe(true);
+			vi.advanceTimersByTime(6000);
+			expect(ticks).toBe(3);
+
+			loop.pause();
+			expect(loop.active()).toBe(false);
+			vi.advanceTimersByTime(20_000);
+			expect(ticks).toBe(3);
+
+			loop.resume();
+			expect(loop.active()).toBe(true);
+			vi.advanceTimersByTime(4000);
+			expect(ticks).toBe(5);
+
+			loop.stop();
+			expect(loop.active()).toBe(false);
+			loop.resume();
+			expect(loop.active()).toBe(false);
+			vi.advanceTimersByTime(10_000);
+			expect(ticks).toBe(5);
+		} finally {
+			vi.useRealTimers();
 		}
 	});
 });
