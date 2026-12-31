@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parse } from "smol-toml";
 import { afterEach, describe, expect, it } from "vitest";
 import { ConfigError, parseConfig, readBy } from "../../src/agent/config.ts";
-import { addAgent, addRemote, removeRemote, archiveAgent, configWritable, editConfigFile, formatToolArgs, newConfigText, parseReads, parseToolArgs, renameAgent, saveConfigText, setAgentKey } from "../../src/agent/config-edit.ts";
+import { addAgent, addRemote, removeRemote, archiveAgent, configWritable, editConfigFile, formatToolArgs, newConfigText, parseReads, parseToolArgs, renameAgent, saveConfigText, setAgentKey, setDefaultCompactorContextBytes } from "../../src/agent/config-edit.ts";
 import { tempDir } from "./support.ts";
 
 const dirs: string[] = [];
@@ -477,5 +477,24 @@ describe("tool_args", () => {
 		expect(cleared).not.toContain("tool_args =");
 		expect(cleared).toContain("# saved\n");
 		expect(parseConfig(cleared, "/c").agents.get("Birch")?.toolArgs).toBeUndefined();
+	});
+});
+
+describe("setDefaultCompactorContextBytes", () => {
+	it("sets top-level compactor_context_bytes, replaces existing default, and clears per-agent overrides", () => {
+		const initial = `# header\ndata_dir = "/m"\n\n[agents.Atlas]\nfolder = "/w/atlas"\ncompactor_model = "openai/gpt-6.1-sol"\ncompactor_context_bytes = 24000\n\n[agents.Birch]\nfolder = "/w/birch"\ncompactor_model = "openai/gpt-6.1-sol"\n`;
+		const first = setDefaultCompactorContextBytes(initial, "/c", 8000);
+		const parsed1 = parseConfig(first, "/c");
+		expect(parsed1.defaultCompactorContextBytes).toBe(8000);
+		expect(parsed1.agents.get("Atlas")?.compactor.contextBytes).toBe(8000);
+		expect(parsed1.agents.get("Birch")?.compactor.contextBytes).toBe(8000);
+		expect(first.match(/compactor_context_bytes/g)?.length).toBe(1);
+
+		const second = setDefaultCompactorContextBytes(first, "/c", 12000);
+		const parsed2 = parseConfig(second, "/c");
+		expect(parsed2.defaultCompactorContextBytes).toBe(12000);
+		expect(parsed2.agents.get("Atlas")?.compactor.contextBytes).toBe(12000);
+		expect(second.match(/compactor_context_bytes/g)?.length).toBe(1);
+		expect(() => setDefaultCompactorContextBytes(initial, "/c", 1000)).toThrow(/at least 2000/);
 	});
 });

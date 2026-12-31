@@ -95,12 +95,21 @@ describe("parseConfig", () => {
 		expect(parseConfig(`data_dir = "~"\n`, "/etc/sample").dataDir).toBe(homedir());
 	});
 
-	it("parses compactor_context_bytes, unset by default, and rejects values under 2000", () => {
+	it("parses compactor_context_bytes, unset by default, inherits top-level default, and rejects values under 2000", () => {
 		const agent = (extra: string) => `[agents.A]\nfolder = "/w/a"\nmodel = "openai/gpt-6.1-sol"\n${extra}`;
 		expect(parseConfig(agent(""), "/x").agents.get("A")?.compactor.contextBytes).toBeUndefined();
 		expect(parseConfig(agent("compactor_context_bytes = 24000\n"), "/x").agents.get("A")?.compactor.contextBytes).toBe(24000);
 		expect(() => parseConfig(agent("compactor_context_bytes = 1999\n"), "/x")).toThrow(/compactor_context_bytes/);
 		expect(() => parseConfig(agent("compactor_context_bytes = 0\n"), "/x")).toThrow(/compactor_context_bytes/);
+
+		const shared = parseConfig(
+			`compactor_context_bytes = 8000\n[agents.A]\nfolder = "/w/a"\nmodel = "openai/gpt-6.1-sol"\n[agents.B]\nfolder = "/w/b"\nmodel = "openai/gpt-6.1-sol"\ncompactor_context_bytes = 16000\n`,
+			"/x",
+		);
+		expect(shared.defaultCompactorContextBytes).toBe(8000);
+		expect(shared.agents.get("A")?.compactor.contextBytes).toBe(8000);
+		expect(shared.agents.get("B")?.compactor.contextBytes).toBe(16000);
+		expect(() => parseConfig(`compactor_context_bytes = 1999\n${agent("")}`, "/x")).toThrow(/config\.compactor_context_bytes/);
 	});
 
 	it("rejects invalid configurations with a clear path", () => {

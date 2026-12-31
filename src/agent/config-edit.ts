@@ -625,6 +625,76 @@ export type NewRemote =
 	| { readonly name: string; readonly kind: "server"; readonly host: string; readonly folder: string }
 	| { readonly name: string; readonly kind: "cloudflare"; readonly url: string };
 
+/**
+ * Sets top-level `compactor_context_bytes` as the config-wide default and clears per-agent `compactor_context_bytes`
+ * overrides so every agent inherits the new size cleanly. Validates the resulting TOML against the exact expected diff.
+ */
+export function setDefaultCompactorContextBytes(text: string, configDir: string, bytes: number): string {
+	if (!Number.isInteger(bytes) || bytes < 2000) throw new ConfigError("compactor_context_bytes must be at least 2000");
+	if (!tomlParses(text)) parseConfig(text, configDir);
+	const cr = text.includes("\r\n") ? "\r" : "";
+	const noFinal = text !== "" && !text.endsWith("\n");
+	const lines = (noFinal ? `${text}${cr}\n` : text).split("\n");
+	const finish = (next: string) => (noFinal ? next.slice(0, -(cr.length + 1)) : next);
+
+	const firstTable = lines.findIndex((line) => /^\s*\[/.test(line.replace(/\r$/, "")));
+	const headerEnd = firstTable === -1 ? lines.length : firstTable;
+	const keyRe = /^(\s*)compactor_context_bytes(\s*=\s*)(.*)$/;
+
+	// Replace top-level compactor_context_bytes if present, else insert it before the first table header.
+	let replacedTop = false;
+	for (let i = 0; i < headerEnd; i++) {
+		const bare = lines[i].replace(/\r$/, "");
+		const m = keyRe.exec(bare);
+		if (m === null) continue;
+		const { tail } = splitValue(m[3]);
+		lines[i] = `${m[1]}compactor_context_bytes${m[2]}${bytes}${tail}${cr}`;
+		replacedTop = true;
+		break;
+	}
+	let bodyStart = headerEnd;
+	if (!replacedTop) {
+		let insertAt = headerEnd;
+		while (insertAt > 0 && lines[insertAt - 1].replace(/\r$/, "").trim() === "") insertAt--;
+		lines.splice(insertAt, 0, `compactor_context_bytes = ${bytes}${cr}`);
+		bodyStart = headerEnd + 1;
+	}
+
+	// Remove per-agent compactor_context_bytes overrides inside [agents.*] blocks so every agent inherits the default.
+	let inAgent = false;
+	for (let i = lines.length - 1; i >= bodyStart; i--) {
+		const bare = lines[i].replace(/\r$/, "");
+		if (/^\s*\[/.test(bare)) {
+			inAgent = false;
+			continue;
+		}
+		// Find which block line `i` belongs to.
+		let block = i - 1;
+		while (block >= bodyStart && !/^\s*\[/.test(lines[block].replace(/\r$/, ""))) block--;
+		inAgent = block >= bodyStart && agentHeader(lines[block].replace(/\r$/, "")) !== undefined;
+		if (inAgent && keyRe.test(bare)) lines.splice(i, 1);
+	}
+
+	const next = finish(lines.join("\n"));
+	if (!tomlParses(next)) throw new ConfigError("Orrery couldn't place this change safely; the config is unchanged — edit it by hand.");
+	const want = parse(text) as Table;
+	want.compactor_context_bytes = bytes;
+	if (typeof want.agents === "object" && want.agents !== null) {
+		const nextAgents: Table = {};
+		for (const [name, agentVal] of Object.entries(want.agents as Table)) {
+			const copy = { ...(agentVal as Table) };
+			delete copy.compactor_context_bytes;
+			nextAgents[name] = copy;
+		}
+		want.agents = nextAgents;
+	}
+	if (JSON.stringify(canonical(withoutEmptyAgents(parse(next) as Table))) !== JSON.stringify(canonical(withoutEmptyAgents(want)))) {
+		throw new ConfigError("That edit would change more than intended; the config is left as it was.");
+	}
+	parseConfig(next, configDir);
+	return next;
+}
+
 /** Appends a remote without touching any existing config text. */
 export function addRemote(text: string, configDir: string, remote: NewRemote): string {
 	if (!NAME.test(remote.name)) throw new ConfigError("Remote names use letters, digits, - and _ (at most 32), starting with a letter.");
