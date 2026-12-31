@@ -14,9 +14,6 @@ export interface MenuUI {
 	notify?(message: string, type?: "info" | "warning" | "error"): void;
 }
 
-/** Above this many models the menu asks for words to narrow the list first (OpenRouter lists hundreds). */
-const LONG_LIST = 30;
-
 /** The agent as /compactor's target: its current choice, its config model, and a live switch. */
 export function agentTarget(agent: MemoryAgent): CompactorTarget {
 	return {
@@ -69,13 +66,8 @@ export async function pickSummaryModel(
 	const label = providerLabel(entry.provider);
 	const refreshed = await refreshProviderModels(sources, entry.provider);
 	if (refreshed.note !== undefined) ui.notify?.(refreshed.note, "warning");
-	let models = listModels(sources, entry.provider);
-	if (models.length > LONG_LIST) {
-		const words = await ui.input(`${label}: ${models.length} models. Words to narrow (e.g. haiku):`);
-		if (words === undefined) return undefined;
-		models = listModels(sources, entry.provider, words);
-	}
-	if (models.length === 0) return { none: `No ${label} model matches.` };
+	const models = listModels(sources, entry.provider);
+	if (models.length === 0) return { none: `No ${label} models available.` };
 	const lines = models.map(modelLine);
 	const line = await ui.select(`${label} model:`, lines);
 	const model = models[lines.indexOf(line ?? "")];

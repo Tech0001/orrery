@@ -23,9 +23,9 @@ const DEFAULT_BASE: Record<LiveProvider, string> = {
 	"openai-api": "https://api.openai.com/v1",
 };
 
-const NON_CHAT_GOOGLE = /(?:^|-)(?:embedding|aqa|imagen|veo|lyria|tts|audio|image|bisection)(?:$|-)/i;
+const NON_CHAT_GOOGLE = /(?:^|-)(?:embedding|aqa|imagen|veo|lyria|tts|audio|image|bisection|transcribe|computer-use)(?:$|-)/i;
 const CHAT_OPENAI = /^(?:gpt-|o[1-9]|chatgpt-)/i;
-const NON_CHAT_OPENAI = /(?:audio|realtime|tts|transcribe|image|dall-e|whisper|embedding|moderation|instruct|search)/i;
+const NON_CHAT_OPENAI = /(?:audio|realtime|tts|transcribe|image|dall-e|whisper|embedding|moderation|instruct|search|computer-use)/i;
 
 export function isLiveProvider(provider: string): provider is LiveProvider {
 	return LIVE_PROVIDERS.has(provider);

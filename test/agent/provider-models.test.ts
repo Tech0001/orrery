@@ -35,6 +35,8 @@ describe("live provider model discovery (Gemini, Anthropic, OpenAI)", () => {
 		expect(geminiModelFromApi({ name: "models/text-embedding-004", supportedGenerationMethods: ["embedContent"] })).toBeUndefined();
 		expect(geminiModelFromApi({ name: "models/gemini-2.5-flash-image", supportedGenerationMethods: ["generateContent"] })).toBeUndefined();
 		expect(geminiModelFromApi({ name: "models/gemini-2.5-flash-preview-tts", supportedGenerationMethods: ["generateContent"] })).toBeUndefined();
+		expect(geminiModelFromApi({ name: "models/gemini-3.5-transcribe", supportedGenerationMethods: ["generateContent"] })).toBeUndefined();
+		expect(geminiModelFromApi({ name: "models/gemini-2.5-computer-use-preview-10-2025", supportedGenerationMethods: ["generateContent"] })).toBeUndefined();
 		const newGem = geminiModelFromApi({
 			name: "models/gemini-4-flash-lite",
 			displayName: "Gemini 4 Flash Lite",
