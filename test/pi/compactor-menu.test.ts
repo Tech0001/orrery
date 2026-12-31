@@ -30,29 +30,30 @@ function scripted(answers: (string | undefined)[]) {
 const summaries = `${FAUX_SUMMARY.provider}/${FAUX_SUMMARY.model}`;
 
 describe("/compactor menu", () => {
-	it("goes group → provider → model, skips a one-entry step, tests, then switches", async () => {
+	it("goes straight from provider to the full model list without a pre-filter page, including OpenRouter", async () => {
 		const { root, config } = world();
 		await pi(root, join(root, "agent-Atlas"), config);
 		const agent = lastAgent();
 		const sources = summarySourcesFor(config); // the faux-backed sources world() gave the extension
 		await sources.credentials.modify("openrouter", async () => ({ type: "api_key", key: "sk-test" }));
-		// OpenRouter has > 30 models: the menu asks for words first.
 		const { ui, shown } = scripted(["API key", undefined]);
 		expect(await compactorMenu(ui, sources, agentTarget(agent))).toMatch(/^summaries: /);
 		expect(shown[0].options).toEqual(["Sign in", "API key"]); // one OpenRouter slot in both groups
-		expect(shown[1].title).toMatch(/OpenRouter: \d+ models\. Words to narrow/);
+		expect(shown[1].title).toBe("OpenRouter model:");
+		expect(shown[1].options?.length).toBeGreaterThan(30);
 	});
 
-	it("narrows a long list by words and shows each model's context and price", async () => {
+	it("shows each OpenRouter model's context and price directly in the list", async () => {
 		const { root, config } = world();
 		await pi(root, join(root, "agent-Atlas"), config);
 		const sources = summarySourcesFor(config);
 		await sources.credentials.modify("openrouter", async () => ({ type: "api_key", key: "sk-test" }));
-		const { ui, shown } = scripted(["API key", "claude haiku", undefined]);
+		const { ui, shown } = scripted(["API key", undefined]);
 		expect(await compactorMenu(ui, sources, agentTarget(lastAgent()))).toBe(`summaries: ${summaries} (off) · from config`);
-		expect(shown[2].title).toBe("OpenRouter model:");
-		expect(shown[2].options?.length).toBeGreaterThan(0);
-		for (const line of shown[2].options ?? []) expect(line).toMatch(/^\S*claude\S*haiku\S*  ·  \d+K  ·  \$\d+\.\d\d in \/ \$\d+\.\d\d out per M$/);
+		expect(shown[1].title).toBe("OpenRouter model:");
+		const haikus = (shown[1].options ?? []).filter((line) => line.includes("claude") && line.includes("haiku"));
+		expect(haikus.length).toBeGreaterThan(0);
+		for (const line of haikus) expect(line).toMatch(/^\S*claude\S*haiku\S*  ·  \d+K  ·  \$\d+\.\d\d in \/ \$\d+\.\d\d out per M$/);
 	});
 
 	it("switches to a local model after its test call; a failed test keeps the current model and says why", async () => {
@@ -107,7 +108,7 @@ describe("/compactor menu", () => {
 it("choosing OpenRouter signs in when needed, then shows its priced models", async () => {
 	const { config } = world();
 	const sources = summarySourcesFor(config);
-	const { ui, shown } = scripted(["Sign in", "haiku", undefined]);
+	const { ui, shown } = scripted(["Sign in", undefined]);
 	const signed: string[] = [];
 	await pickSummaryModel(ui, sources, { heading: "Summaries", thinking: "low", signIn: async (name) => {
 		signed.push(name);
