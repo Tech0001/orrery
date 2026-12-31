@@ -118,7 +118,7 @@ describe("execWithReturn", () => {
 			fakeTool,
 			[
 				"#!/bin/sh",
-				'printf "TOOL ppid=%s cwd=%s agent=%s token=%s arg=%s\\n" "$PPID" "$(pwd)" "$ORRERY_AGENT" "$ORRERY_AGENT_TOKEN" "$1"',
+				'printf "TOOL ppid=%s cwd=%s agent=%s token=%s arg=%s\\n" "$PPID" "$(pwd -P)" "$ORRERY_AGENT" "$ORRERY_AGENT_TOKEN" "$1"',
 				"exit 0",
 			].join("\n"),
 		);
@@ -129,7 +129,7 @@ describe("execWithReturn", () => {
 			fakeReturn,
 			[
 				"#!/bin/sh",
-				'printf "RETURN pid=%s cwd=%s agent=%s token=%s r_agent=%s r_label=%s r_exit=%s r_plain=%s\\n" "$$" "$(pwd)" "$ORRERY_AGENT" "$ORRERY_AGENT_TOKEN" "$ORRERY_TUI_RETURN_AGENT" "$ORRERY_TUI_RETURN_LABEL" "$ORRERY_TUI_RETURN_EXIT" "$ORRERY_TUI_RETURN_PLAIN"',
+				'printf "RETURN pid=%s cwd=%s agent=%s token=%s r_agent=%s r_label=%s r_exit=%s r_plain=%s\\n" "$$" "$(pwd -P)" "$ORRERY_AGENT" "$ORRERY_AGENT_TOKEN" "$ORRERY_TUI_RETURN_AGENT" "$ORRERY_TUI_RETURN_LABEL" "$ORRERY_TUI_RETURN_EXIT" "$ORRERY_TUI_RETURN_PLAIN"',
 			].join("\n"),
 		);
 		chmodSync(fakeReturn, 0o755);
