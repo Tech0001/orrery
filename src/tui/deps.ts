@@ -15,8 +15,10 @@ import { configWritable, editConfigOnce } from "../agent/config-edit.ts";
 import { configureHttp } from "../agent/http.ts";
 import { pageOpener } from "../agent/agent-commands.ts";
 import { runEditor } from "../agent/editor.ts";
+import { execWithReturn } from "../agent/exec.ts";
 import { writeInstructions } from "../agent/instructions.ts";
-import { applyFix, checkCodexHooks, checkOpenCodePlugin, runTool } from "../agent/launch.ts";
+import { applyFix, canExecLaunch, checkCodexHooks, checkOpenCodePlugin, launchLabel, runTool, toolEnv } from "../agent/launch.ts";
+import { orreryCommand } from "../codex/launch.ts";
 import { loginRows, removeLogin, saveKey, signIn } from "../agent/logins.ts";
 import { agentOverview, agentUsage, OverviewCache } from "../agent/overview.ts";
 import { versionNumber } from "../agent/running.ts";
@@ -52,8 +54,35 @@ export function judgedConfig(configPath: string, judged?: JudgedConfig): () => C
 	};
 }
 
+/** Best-effort stdout drain so terminal restore escape codes flush before POSIX exec replaces the process. */
+function flushStdout(): Promise<void> {
+	return new Promise((resolve) => {
+		if (process.stdout.writableEnded || process.stdout.destroyed) {
+			resolve();
+			return;
+		}
+		process.stdout.write("", () => resolve());
+	});
+}
+
+/** Releases cached heap memory when running under Bun while the TUI is parked behind a child process. */
+function reclaimHeap(): void {
+	const bun = (globalThis as { Bun?: { gc?: (sync?: boolean) => void } }).Bun;
+	try {
+		bun?.gc?.(true);
+	} catch {
+		// best effort
+	}
+}
+
 /** AppDeps for a real terminal. */
-export function realDeps(options: { configPath: string; tui: TUI; quit: () => void; config?: JudgedConfig }): AppDeps {
+export function realDeps(options: {
+	configPath: string;
+	tui: TUI;
+	quit: () => void;
+	config?: JudgedConfig;
+	onSuspend?: (suspended: boolean) => void;
+}): AppDeps {
 	configureHttp();
 	const cache = new OverviewCache({ changed: () => options.tui.requestRender() });
 	const { tui } = options;
@@ -101,12 +130,33 @@ export function realDeps(options: { configPath: string; tui: TUI; quit: () => vo
 		removeLogin,
 		testChoice: (sources, choice) => testChoice(sources, choice),
 		launch: async (plan) => {
-			// Leave the alternate screen without printing the last frame above the tool.
+			// Pause background 2s polling and leave the alternate screen without printing the last frame above the tool.
+			options.onSuspend?.(true);
 			tui.stop({ preserveScreen: true });
+			cache.clear();
 			try {
+				await flushStdout();
+				// Swap the ~75 MB Bun TUI out for a ~1–2 MB `/bin/sh` trampoline that runs the tool and execs Orrery
+				// back when the tool exits (excluding OpenCode, which removes its temporary token file in-process).
+				if (canExecLaunch(plan)) {
+					execWithReturn({
+						toolCommand: plan.command as string,
+						toolArgs: plan.args,
+						toolCwd: plan.cwd,
+						toolEnv: toolEnv(plan, process.env),
+						...(plan.withoutOrrery === true ? {} : { claimDir: join(plan.agentDir, "claims") }),
+						returnCommand: orreryCommand(process.env),
+						returnCwd: process.cwd(),
+						agent: plan.agent,
+						label: launchLabel(plan),
+						...(plan.withoutOrrery === true ? { withoutOrrery: true } : {}),
+					});
+				}
+				reclaimHeap();
 				return await runTool(plan);
 			} finally {
 				tui.start();
+				options.onSuspend?.(false);
 				tui.requestRender(true);
 			}
 		},
@@ -114,12 +164,16 @@ export function realDeps(options: { configPath: string; tui: TUI; quit: () => vo
 		opencodeCheck: (plan, say) => checkOpenCodePlugin(plan, { onCheck: say }),
 		applyFix: (fix, config, row, tools, cwd, shown) => applyFix(fix, config, row, tools, { ...(cwd === undefined ? {} : { cwd }), ...(shown === undefined ? {} : { shown }) }),
 		edit: async (path) => {
-			// As launch does: the editor gets the terminal, and the TUI comes back when it exits.
+			// As launch does: pause background polling, hand the terminal to the editor, and resume when it exits.
+			options.onSuspend?.(true);
 			tui.stop({ preserveScreen: true });
+			cache.clear();
+			reclaimHeap();
 			try {
 				return await runEditor(path);
 			} finally {
 				tui.start();
+				options.onSuspend?.(false);
 				tui.requestRender(true);
 			}
 		},

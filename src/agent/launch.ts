@@ -488,12 +488,25 @@ export interface ToolExit {
 const TOOL_VARIABLES: readonly string[] = TOOL_MARKERS.map((marker) => marker.variable);
 
 /** The environment the plan's tool starts with: `env`, less the coding tools' variables, then the plan's (less unsetEnv). */
-function toolEnv(plan: LaunchPlan, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function toolEnv(plan: LaunchPlan, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const started: NodeJS.ProcessEnv = { ...env };
 	for (const name of TOOL_VARIABLES) delete started[name];
 	Object.assign(started, plan.env);
 	for (const name of plan.unsetEnv ?? []) delete started[name];
 	return started;
+}
+
+/** The only launch env keys the `/bin/sh` trampoline unsets before relaunching the TUI. */
+const TRAMPOLINE_ENV_KEYS = new Set<string>([AGENT_ENV, TOKEN_ENV]);
+
+/**
+ * Whether `plan` can hand off through the `/bin/sh` trampoline (replacing the TUI process while the tool runs, then
+ * relaunching Orrery on exit). OpenCode stays in-process so `runAgent` removes its temporary token file on exit, and
+ * any future plan setting extra env keys falls back cleanly rather than leaking them back into the TUI.
+ */
+export function canExecLaunch(plan: LaunchPlan): boolean {
+	if (plan.command === undefined || plan.opencode !== undefined) return false;
+	return Object.keys(plan.env).every((key) => TRAMPOLINE_ENV_KEYS.has(key));
 }
 
 /**

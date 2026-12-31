@@ -107,6 +107,12 @@ function follow(app: App): void {
 	app.select(at === -1 ? app.sel() : at);
 }
 
+/** Selects `name` in the Agents list when present (used when returning from a trampolined agent session). */
+export function selectAgent(app: App, name: string): void {
+	chosen.set(app, name);
+	follow(app);
+}
+
 /** s: the next order; the cursor stays on the agent it was on. */
 function nextOrder(app: App): void {
 	orders.set(app, ((orders.get(app) ?? 0) + 1) % ORDERS.length);
