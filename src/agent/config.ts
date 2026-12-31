@@ -128,6 +128,8 @@ export interface HarnessConfig {
 	readonly providers: readonly CustomProviderConfig[];
 	readonly hosts: ReadonlyMap<string, HostConfig>;
 	readonly agents: ReadonlyMap<string, AgentConfig>;
+	/** Top-level default for `compactor_context_bytes` (agents without their own inherit it). */
+	readonly defaultCompactorContextBytes?: number;
 	readonly updates: { readonly check: boolean };
 	/**
 	 * [guard] protect (spec 2026-10-15-guard-protect): files and folders every agent's guard keeps out, as the config
@@ -443,6 +445,8 @@ export function parseConfig(text: string, configDir: string): HarnessConfig {
 	const remotes = parseRemotes(root.remotes, hosts);
 	const updates = table(root.updates, "updates");
 	if (updates.check !== undefined && typeof updates.check !== "boolean") throw new ConfigError("updates.check must be true or false");
+	const defaultContextBytes = root.compactor_context_bytes === undefined ? undefined : int(root, "compactor_context_bytes", "config");
+	if (defaultContextBytes !== undefined && defaultContextBytes < 2000) throw new ConfigError("config.compactor_context_bytes must be at least 2000");
 	const protect = guardProtect(root);
 	const agents = new Map<string, AgentConfig>();
 	for (const [name, value] of Object.entries(table(root.agents, "agents"))) {
@@ -487,7 +491,7 @@ export function parseConfig(text: string, configDir: string): HarnessConfig {
 			throw new ConfigError(`${where}.tool_args must be an array of non-empty strings with no control characters`);
 		}
 		const toolArgs = rawToolArgs as string[] | undefined;
-		const contextBytes = t.compactor_context_bytes === undefined ? undefined : int(t, "compactor_context_bytes", where);
+		const contextBytes = t.compactor_context_bytes === undefined ? defaultContextBytes : int(t, "compactor_context_bytes", where);
 		if (contextBytes !== undefined && contextBytes < 2000) throw new ConfigError(`${where}.compactor_context_bytes must be at least 2000`);
 		const remote = optStr(t, "remote", where);
 		if (remote !== undefined && !remotes.has(remote)) throw new ConfigError(`${where}: unknown remote "${remote}"`);
@@ -533,6 +537,7 @@ export function parseConfig(text: string, configDir: string): HarnessConfig {
 		providers,
 		hosts,
 		agents,
+		...(defaultContextBytes === undefined ? {} : { defaultCompactorContextBytes: defaultContextBytes }),
 		updates: { check: updates.check !== false },
 		guard: { protect },
 	};

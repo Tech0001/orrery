@@ -11,6 +11,7 @@ import { agentModelSource, sourceCompactorModel } from "./model-source.ts";
 import { createAgentModels, savedSummaryLoginsOnly } from "./models.ts";
 import { isOpenCodeChoice, OPENCODE_ONLY_INSIDE } from "./opencode-source.ts";
 import { fetchOpenRouterUserModels, supportedThinkingLevels, writeCachedOpenRouterModels } from "./openrouter-models.ts";
+import { fetchProviderModels, isLiveProvider, writeCachedProviderModels } from "./provider-models.ts";
 import { explainFailure, providerLabel } from "./source-labels.ts";
 
 export { explainFailure, providerLabel } from "./source-labels.ts";
@@ -33,6 +34,8 @@ export interface SummarySources {
 	readonly savedLoginsOnly?: boolean;
 	/** Optional fetch override for live OpenRouter model refresh (tests). */
 	readonly fetchOpenRouter?: typeof fetch;
+	/** Optional fetch override for live Gemini/Anthropic/OpenAI model refresh (tests). */
+	readonly fetchProvider?: typeof fetch;
 }
 
 /** orrery's own logins and models: the same for the shell, pi and Claude Code's holder. */
@@ -152,30 +155,57 @@ export interface ModelEntry {
 }
 
 /**
- * Refreshes OpenRouter's live model catalog for this account (`/api/v1/models/user`, reflecting ZDR/privacy and provider
- * settings plus each model's live `reasoning.supported_efforts`) and caches it for offline restarts. Falls back quietly
- * to the built-in/cached catalog on failure, returning a short note. No-op for other providers.
+ * Refreshes a provider's live model catalog and caches it for offline restarts:
+ * - OpenRouter: `/api/v1/models/user` (ZDR/privacy & provider settings + live `reasoning.supported_efforts`)
+ * - Gemini (`google`), Anthropic (`anthropic`), OpenAI (`openai-api`): live `/models` list so retired models disappear
+ *   and newly released models appear without waiting for a `pi-ai` update.
+ * Falls back quietly to the built-in/cached catalog on failure, returning a short note.
  */
 export async function refreshProviderModels(sources: SummarySources, provider: string): Promise<{ readonly refreshed: boolean; readonly note?: string }> {
-	if (provider !== "openrouter") return { refreshed: false };
-	const resolved = await sources.models.getAuth("openrouter");
+	if (provider === "openrouter") {
+		const resolved = await sources.models.getAuth("openrouter");
+		const apiKey = resolved?.auth.apiKey;
+		if (!apiKey) return { refreshed: false };
+		try {
+			const live = await fetchOpenRouterUserModels(apiKey, {
+				builtin: sources.models.getModels("openrouter"),
+				...(sources.fetchOpenRouter === undefined ? {} : { fetch: sources.fetchOpenRouter }),
+			});
+			if (live === undefined) return { refreshed: false };
+			const existing = sources.models.getProvider("openrouter");
+			const registry = sources.models as { setProvider?: (provider: typeof existing) => void };
+			if (existing !== undefined && typeof registry.setProvider === "function") {
+				registry.setProvider({ ...existing, getModels: () => live as never, getAllModels: () => live as never });
+			}
+			writeCachedOpenRouterModels(sources.config.dataDir, live);
+			return { refreshed: true };
+		} catch {
+			return { refreshed: false, note: "couldn't refresh OpenRouter models; showing built-in list" };
+		}
+	}
+	if (!isLiveProvider(provider)) return { refreshed: false };
+	if (provider === "anthropic") {
+		const auth = await sources.models.checkAuth("anthropic");
+		if (auth === undefined || auth.type === "oauth" || PRO_MAX_ENV.has(auth.source ?? "")) return { refreshed: false };
+	}
+	const resolved = await sources.models.getAuth(provider);
 	const apiKey = resolved?.auth.apiKey;
 	if (!apiKey) return { refreshed: false };
 	try {
-		const live = await fetchOpenRouterUserModels(apiKey, {
-			builtin: sources.models.getModels("openrouter"),
-			...(sources.fetchOpenRouter === undefined ? {} : { fetch: sources.fetchOpenRouter }),
+		const live = await fetchProviderModels(provider, apiKey, {
+			builtin: sources.models.getModels(provider),
+			...(sources.fetchProvider === undefined ? {} : { fetch: sources.fetchProvider }),
 		});
 		if (live === undefined) return { refreshed: false };
-		const existing = sources.models.getProvider("openrouter");
+		const existing = sources.models.getProvider(provider);
 		const registry = sources.models as { setProvider?: (provider: typeof existing) => void };
 		if (existing !== undefined && typeof registry.setProvider === "function") {
 			registry.setProvider({ ...existing, getModels: () => live as never, getAllModels: () => live as never });
 		}
-		writeCachedOpenRouterModels(sources.config.dataDir, live);
+		writeCachedProviderModels(sources.config.dataDir, provider, live);
 		return { refreshed: true };
 	} catch {
-		return { refreshed: false, note: "couldn't refresh OpenRouter models; showing built-in list" };
+		return { refreshed: false, note: `couldn't refresh ${providerLabel(provider)} models; showing built-in list` };
 	}
 }
 
@@ -191,13 +221,16 @@ export function listModels(sources: SummarySources, provider: string, filter = "
 	const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
 	return models
 		.filter((m) => words.every((w) => `${m.id} ${m.name}`.toLowerCase().includes(w)))
-		.map((m) => ({
-			id: m.id,
-			name: m.name,
-			contextWindow: m.contextWindow,
-			...(priced ? { price: { input: m.cost.input, output: m.cost.output } } : {}),
-			thinkingLevels: supportedThinkingLevels(m),
-		}))
+		.map((m) => {
+			const hasPrice = priced && (provider === "openrouter" || m.cost.input > 0 || m.cost.output > 0);
+			return {
+				id: m.id,
+				name: m.name,
+				contextWindow: m.contextWindow,
+				...(hasPrice ? { price: { input: m.cost.input, output: m.cost.output } } : {}),
+				thinkingLevels: supportedThinkingLevels(m),
+			};
+		})
 		.sort((a, b) => a.id.localeCompare(b.id));
 }
 

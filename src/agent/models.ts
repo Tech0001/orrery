@@ -14,6 +14,7 @@ import { trackedSummaryCall } from "./cache-marks.ts";
 import { chatTurnsToMessages } from "./chat-turns.ts";
 import type { CustomProviderConfig, AgentConfig, ModelChoice } from "./config.ts";
 import { mergeOpenRouterModels, readCachedOpenRouterModels } from "./openrouter-models.ts";
+import { isLiveProvider, mergeProviderModels, readCachedProviderModels } from "./provider-models.ts";
 
 /**
  * pi-ai's compat API: the host's copy when it has the model registry (pi embeds one), else `load()`. OMP serves
@@ -107,8 +108,14 @@ export function createAgentModels(options: {
 }): AgentModels {
 	const models = createModels({ credentials: options.credentials });
 	const cachedOpenRouter = readCachedOpenRouterModels(options.dataDir);
+	const cachedProviders = readCachedProviderModels(options.dataDir);
 	for (const base of [builtinProvider("anthropic"), builtinProvider("openai"), builtinProvider("openai-codex"), openaiKeyProvider(), builtinProvider("openrouter"), builtinProvider("google")]) {
-		const merged = base.id === "openrouter" && cachedOpenRouter.length > 0 ? mergeOpenRouterModels(base.getModels(), cachedOpenRouter) : undefined;
+		const merged =
+			base.id === "openrouter" && cachedOpenRouter.length > 0
+				? mergeOpenRouterModels(base.getModels(), cachedOpenRouter)
+				: isLiveProvider(base.id) && (cachedProviders[base.id]?.length ?? 0) > 0
+					? mergeProviderModels(base.getModels(), cachedProviders[base.id])
+					: undefined;
 		const provider = merged === undefined ? base : { ...base, getModels: () => merged as ReturnType<Provider["getModels"]>, getAllModels: () => merged as never };
 		// Keep saved API keys and OAuth, but give the registry no ambient key resolver in an Ori summary agent.
 		models.setProvider(options.savedLoginsOnly && provider.auth?.apiKey !== undefined

@@ -144,8 +144,8 @@ export async function runCompactorText(sources: SummarySources, args: readonly s
 		case "switch": {
 			// A switch tests the new model; a reset tests the agent's config model it goes back to.
 			const choice = request.kind === "switch" ? parseModelChoice(request.ref, request.thinking ?? current.thinking) : undefined;
-			if (choice?.provider === "openrouter" && sources.models.getModel(choice.provider, choice.modelId) === undefined) {
-				await refreshProviderModels(sources, "openrouter");
+			if (choice !== undefined && sources.models.getModel(choice.provider, choice.modelId) === undefined) {
+				await refreshProviderModels(sources, choice.provider);
 			}
 			return switchSummaryModel(sources, target, choice);
 		}

@@ -6,7 +6,7 @@
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { type Picked, pickSummaryModel } from "../../agent/compactor-menu.ts";
-import { addAgent, archiveAgent, type EditableKey, formatToolArgs, parseToolArgs, readOnlyConfigText, setAgentKey } from "../../agent/config-edit.ts";
+import { addAgent, archiveAgent, type EditableKey, formatToolArgs, parseToolArgs, readOnlyConfigText, setAgentKey, setDefaultCompactorContextBytes } from "../../agent/config-edit.ts";
 import { AGENT_GUARD_MODES, type AgentGuardMode, AGENT_TOOLS, type AgentTool, agentNameProblem, COMPACT_AT_MIN, findAgent, type HarnessConfig, type ModelChoice } from "../../agent/config.ts";
 import { editInstructionsFile } from "../../agent/editor.ts";
 import { instructionsTemplate, readInstructions } from "../../agent/instructions.ts";
@@ -492,6 +492,21 @@ export function editAgent(app: App, row: AgentRow | undefined): void {
 			case "Summary-call size": {
 				const bytes = await askKb(app, "Summary-call size in KB (context per summary call):", row.summaryContextBytes);
 				if (bytes === undefined) return undefined;
+				const count = app.config?.agents.size ?? 1;
+				if (count > 1) {
+					const scope = await app.host.open(
+						new SelectModal(`Apply ${kb(bytes)} KB summary-call size to:`, [
+							`Only ${row.name}`,
+							`All agents (${count}, config default)`,
+						]),
+					);
+					if (scope === undefined) return undefined;
+					if (scope.startsWith("All agents")) {
+						app.config = app.deps.editConfig((text, dir) => setDefaultCompactorContextBytes(text, dir, bytes));
+						app.refresh();
+						return `Summary-call size set to ${kb(bytes)} KB for all agents.`;
+					}
+				}
 				key = "compactor_context_bytes";
 				value = bytes;
 				break;
