@@ -15,9 +15,10 @@ import { configWritable, editConfigOnce } from "../agent/config-edit.ts";
 import { configureHttp } from "../agent/http.ts";
 import { pageOpener } from "../agent/agent-commands.ts";
 import { runEditor } from "../agent/editor.ts";
-import { execCommand } from "../agent/exec.ts";
+import { execWithReturn } from "../agent/exec.ts";
 import { writeInstructions } from "../agent/instructions.ts";
-import { applyFix, canExecLaunch, checkCodexHooks, checkOpenCodePlugin, runTool, toolEnv } from "../agent/launch.ts";
+import { applyFix, canExecLaunch, checkCodexHooks, checkOpenCodePlugin, launchLabel, runTool, toolEnv } from "../agent/launch.ts";
+import { orreryCommand } from "../codex/launch.ts";
 import { loginRows, removeLogin, saveKey, signIn } from "../agent/logins.ts";
 import { agentOverview, agentUsage, OverviewCache } from "../agent/overview.ts";
 import { versionNumber } from "../agent/running.ts";
@@ -80,7 +81,6 @@ export function realDeps(options: {
 	tui: TUI;
 	quit: () => void;
 	config?: JudgedConfig;
-	stay?: boolean;
 	onSuspend?: (suspended: boolean) => void;
 }): AppDeps {
 	configureHttp();
@@ -136,10 +136,21 @@ export function realDeps(options: {
 			cache.clear();
 			try {
 				await flushStdout();
-				// Unless --stay was requested (or the tool needs post-exit token cleanup, e.g. OpenCode), replace the
-				// TUI process in-place via POSIX exec so zero TUI RAM remains parked behind each open agent.
-				if (options.stay !== true && canExecLaunch(plan)) {
-					execCommand(plan.command as string, plan.args, plan.cwd, toolEnv(plan, process.env));
+				// Swap the ~75 MB Bun TUI out for a ~1–2 MB `/bin/sh` trampoline that runs the tool and execs Orrery
+				// back when the tool exits (excluding OpenCode, which removes its temporary token file in-process).
+				if (canExecLaunch(plan)) {
+					execWithReturn({
+						toolCommand: plan.command as string,
+						toolArgs: plan.args,
+						toolCwd: plan.cwd,
+						toolEnv: toolEnv(plan, process.env),
+						...(plan.withoutOrrery === true ? {} : { claimDir: join(plan.agentDir, "claims") }),
+						returnCommand: orreryCommand(process.env),
+						returnCwd: process.cwd(),
+						agent: plan.agent,
+						label: launchLabel(plan),
+						...(plan.withoutOrrery === true ? { withoutOrrery: true } : {}),
+					});
 				}
 				reclaimHeap();
 				return await runTool(plan);

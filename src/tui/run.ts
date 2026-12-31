@@ -4,9 +4,11 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { ProcessTerminal, type TUI, TuiAltScreen } from "@earendil-works/pi-tui";
 import { defaultConfigPath, userConfigPath } from "../agent/config.ts";
+import { RETURN_AGENT_ENV, RETURN_EXIT_ENV, RETURN_LABEL_ENV, RETURN_PLAIN_ENV } from "../agent/exec.ts";
+import { exitText } from "../agent/launch.ts";
 import { App, type Page } from "./app.ts";
 import { type JudgedConfig, realDeps } from "./deps.ts";
-import { agentsPage } from "./pages/agents.ts";
+import { agentsPage, selectAgent } from "./pages/agents.ts";
 import { loginsPage } from "./pages/logins.ts";
 import { toolsPage } from "./pages/tools.ts";
 import { usagePage } from "./pages/usage.ts";
@@ -96,12 +98,34 @@ export function createRefreshLoop(tick: () => void, ms = 2000): {
 }
 
 /**
+ * Reads and clears the one-shot environment variables set by `execWithReturn` when relaunching the TUI after a tool
+ * exits, returning the agent to re-select and the status notice to show.
+ */
+export function consumeReturnState(env: NodeJS.ProcessEnv = process.env): { readonly agent?: string; readonly notice?: string } {
+	const agent = env[RETURN_AGENT_ENV]?.trim();
+	const label = env[RETURN_LABEL_ENV]?.trim();
+	const exitRaw = env[RETURN_EXIT_ENV]?.trim();
+	const plain = env[RETURN_PLAIN_ENV]?.trim() === "1";
+	delete env[RETURN_AGENT_ENV];
+	delete env[RETURN_LABEL_ENV];
+	delete env[RETURN_EXIT_ENV];
+	delete env[RETURN_PLAIN_ENV];
+	if (!agent) return {};
+	let notice: string | undefined;
+	if (label && exitRaw !== undefined && /^-?\d+$/.test(exitRaw)) {
+		const code = Number.parseInt(exitRaw, 10);
+		notice = exitText(label, { code, signal: null }) ?? `Back from ${label} (${agent})${plain ? " (without Orrery)" : ""}.`;
+	}
+	return { agent, ...(notice === undefined ? {} : { notice }) };
+}
+
+/**
  * Runs the TUI until q (or Ctrl+C); returns the exit code. An uncaught error restores the terminal before it is printed.
  * `config`: the config as orrery's gate read and judged it, and how to judge it again (src/tui/deps.ts JudgedConfig);
- * every config the TUI reads after is judged first. `stay`: keep the TUI process alive behind launched agents instead
- * of replacing it via POSIX exec.
+ * every config the TUI reads after is judged first.
  */
-export async function runTui(configOption?: string, options: { createDeps?: typeof realDeps; notice?: string; config?: JudgedConfig; stay?: boolean } = {}): Promise<number> {
+export async function runTui(configOption?: string, options: { createDeps?: typeof realDeps; notice?: string; config?: JudgedConfig } = {}): Promise<number> {
+	const returned = consumeReturnState(process.env);
 	useConfigOption(configOption);
 	const configPath = options.config?.file.path ?? tuiConfigPath(configOption);
 	const terminal = new ProcessTerminal();
@@ -117,7 +141,6 @@ export async function runTui(configOption?: string, options: { createDeps?: type
 			tui,
 			quit: () => finish(0),
 			...(options.config === undefined ? {} : { config: options.config }),
-			...(options.stay === true ? { stay: true } : {}),
 			onSuspend: (suspended) => {
 				if (suspended) loop?.pause();
 				else {
@@ -150,7 +173,9 @@ export async function runTui(configOption?: string, options: { createDeps?: type
 		tui.addChild(app);
 		tui.setFocus(app);
 		app.refresh();
-		if (options.notice !== undefined && options.notice !== "") app.say(options.notice);
+		if (returned.agent !== undefined) selectAgent(app, returned.agent);
+		const notice = options.notice !== undefined && options.notice !== "" ? options.notice : returned.notice;
+		if (notice !== undefined && notice !== "") app.say(notice);
 		tui.start();
 		if (!existsSync(configPath)) {
 			firstRun(app).then((ok) => {
